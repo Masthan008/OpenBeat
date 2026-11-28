@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -85,6 +86,14 @@ object WhatsNew {
 
     /** Newest first. Add the coming version's notes at the top when releasing. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "2.0.2.4" to listOf(
+            Note(Icons.Rounded.Notifications, "Complete Notification & OriginOS Overhaul", "Status bar playback notifications and Vivo OriginOS Dynamic Capsule controls now persist reliably across all devices."),
+            Note(Icons.Rounded.Waves, "AudioLevels Waveform Visualizer", "Dynamic real-time audio waveform visualizer pulsing with the beat of your music right in the player."),
+            Note(Icons.Rounded.GraphicEq, "Vinyl Turntable Player Theme", "Brand-new vintage Vinyl Record turntable design with realistic spinning dynamics. Select it in Settings › Look › Player style › Vinyl."),
+            Note(Icons.AutoMirrored.Rounded.PlaylistAdd, "Multi-Playlist Selection & Batch Operations", "Add or remove songs from multiple playlists with quick checkboxes and untick-to-remove."),
+            Note(Icons.Rounded.Bedtime, "Smart Sleep Timer with Smooth Fade-out", "Gentle 30-second audio attenuation before ending playback so music fades out naturally."),
+            Note(Icons.Rounded.Tv, "Android TV Dedicated Release & Screensaver", "Full Android TV edition release with automated deployment, D-pad navigation polish, and ambient TV screensaver."),
+        ),
         "2.0.2.3" to listOf(
             Note(Icons.Rounded.GraphicEq, "Jamming Sync & Unsync Controls", "Choose to listen independently with Unsync or instantly snap back in step with Sync with room."),
             Note(Icons.Rounded.Groups, "Room Playback Control Fix", "Roommates and guests can now control playback in sync without stutter, drift, or lag."),
@@ -238,15 +247,6 @@ object WhatsNew {
         val seen = p.getString("seen", null)
         if (seen == version) return emptyList()
         p.edit().putString("seen", version).apply()
-        val fresh = seen == null && runCatching {
-            val info = if (Build.VERSION.SDK_INT >= 33) {
-                context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            info.firstInstallTime == info.lastUpdateTime
-        }.getOrDefault(true)
-        if (fresh) return emptyList()
         return since(seen, version, com.opentune.BuildConfig.CHANGELOG)
     }
 

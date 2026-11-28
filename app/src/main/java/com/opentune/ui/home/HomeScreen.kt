@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.opentune.data.reco.HomeLayout
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -153,6 +162,7 @@ fun HomeScreen(
         val firstPage = arrangeHomeShelves(first)
         arrangeHomeShelves(allShelves).copy(quickPicks = firstPage.quickPicks ?: arrangeHomeShelves(allShelves).quickPicks)
     }
+    val feedShelves = remember(feed.cards) { HomeLayout.withoutRepeats(feed.cards).filterNotNull() }
     // YouTube Music's own Speed dial when it sends one (signed in), else the songs
     // played most on this phone, with what's hidden or filtered left out.
     val collectionPlays by com.opentune.data.history.ListenedCollections.plays.collectAsState()
@@ -172,6 +182,10 @@ fun HomeScreen(
     }
     val mixes = remember(records, seeds, hidden) {
         com.opentune.data.reco.HomeSeed.mixes(com.opentune.data.history.DailyMixes.build(records, hidden = hidden), seeds, records.size)
+    }
+    val artistGenres by com.opentune.data.metadata.ArtistGenres.genres.collectAsState()
+    val daylist = remember(records, artistGenres, hidden) {
+        com.opentune.data.history.Daylist.build(records, { artistGenres[com.opentune.data.metadata.ArtistGenres.key(it)] }, hidden = hidden)
     }
     val ui by AppSettings.ui.collectAsState()
     // Spotify's own mixes for the listener, when Spotify is connected (see SpotifySync).
@@ -317,6 +331,9 @@ fun HomeScreen(
             ) { _, banner ->
                 RemoteBannerCard(banner)
             }
+            if (daylist != null && daylist.songs.isNotEmpty()) item(key = "daylist") {
+                DaylistCard(daylist) { actions.playAll(daylist.songs, 0, false, daylist.title) }
+            }
             for (section in runtime.sections.filter { it.enabled }) when (section.id) {
                 "speed-dial" -> if (ui.speedDial && speedDial.size >= SPEED_DIAL_MIN) item(key = "speed-dial") {
                     SpeedDialSection(speedDial,
@@ -358,7 +375,7 @@ fun HomeScreen(
                         }
                         is UiState.Success -> {
                             if (section.title.isNotBlank()) item(key = "recommendations-title") { SectionHeader(section.title) }
-                            itemsIndexed(feed.cards, key = { i, shelf -> "shelf:$i:${shelf.title}" }, contentType = { _, _ -> "cards" }) { i, shelf ->
+                            itemsIndexed(feedShelves, key = { i, shelf -> "shelf:$i:${shelf.title}" }, contentType = { _, _ -> "cards" }) { i, shelf ->
                                 HomeShelfView(shelf, onItemClick, songRows = false, covers = covers, coverKey = "shelf:$i")
                             }
                         }
@@ -643,4 +660,94 @@ private fun LocalActivityLifecycle(): androidx.lifecycle.Lifecycle? {
     var c: android.content.Context? = androidx.compose.ui.platform.LocalContext.current
     while (c is android.content.ContextWrapper && c !is androidx.lifecycle.LifecycleOwner) c = c.baseContext
     return (c as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+}
+
+/**
+ * The daylist as a wide hero card: soft, blurred album-art background with dark wash,
+ * dynamic title, songs count, play button, and 4-cover collage.
+ */
+@Composable
+internal fun DaylistCard(mix: com.opentune.data.history.DailyMixes.Mix, onPlay: () -> Unit) {
+    val white = Color.White
+    val covers = remember(mix.songs) { mix.songs.map { it.thumbnailUrl }.filterNotNull().distinct().take(4) }
+    val leadCover = covers.firstOrNull()
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onPlay),
+    ) {
+        if (leadCover != null) {
+            Artwork(
+                leadCover,
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer(alpha = 0.55f)
+                    .blur(36.dp),
+                RectangleShape,
+            )
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)))
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "YOUR DAYLIST",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = white.copy(alpha = 0.75f),
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    mix.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = white,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    "${mix.songs.size} songs · changes through the day",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = white.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Row(
+                    Modifier
+                        .padding(top = 14.dp)
+                        .clip(CircleShape)
+                        .background(white)
+                        .clickable(onClick = onPlay)
+                        .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Play",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.Black,
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.size(112.dp).clip(RoundedCornerShape(18.dp))) {
+                if (covers.size >= 4) {
+                    Column {
+                        for (row in 0..1) Row {
+                            for (col in 0..1) Artwork(covers[row * 2 + col], Modifier.size(56.dp), RectangleShape)
+                        }
+                    }
+                } else {
+                    Artwork(covers.firstOrNull(), Modifier.size(112.dp), RectangleShape)
+                }
+            }
+        }
+    }
 }

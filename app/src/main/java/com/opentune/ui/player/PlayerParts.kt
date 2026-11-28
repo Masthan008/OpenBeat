@@ -800,6 +800,62 @@ private fun CoverGlow(playing: Boolean, scale: Float, modifier: Modifier) {
 }
 
 /**
+ * Real-time reactive audio waveform bars rendered directly from DSP audio levels.
+ */
+@Composable
+fun AudioLevelsVisualizer(
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    barCount: Int = 28,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val levels = remember { FloatArray(barCount) { 0.08f } }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.opentune.playback.AudioLevels.hold()
+        onDispose { com.opentune.playback.AudioLevels.release() }
+    }
+
+    LaunchedEffect(playing) {
+        var last = 0L
+        while (playing) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0f, 0.1f)
+                last = now
+                val audio = com.opentune.playback.AudioLevels.at(System.nanoTime())
+                val heardLevel = audio?.level ?: 0f
+                val heardBass = audio?.bass ?: 0f
+                for (i in 0 until barCount) {
+                    val factor = 1f - kotlin.math.abs(i - barCount / 2f) / (barCount / 2f)
+                    val raw = heardBass * factor * 0.7f + heardLevel * (1f - factor * 0.3f) * 0.5f
+                    val target = (raw * 1.5f).coerceIn(0.08f, 1f)
+                    levels[i] += (target - levels[i]) * (dt * 12f).coerceAtMost(1f)
+                }
+            }
+        }
+        for (i in 0 until barCount) levels[i] = 0.08f
+    }
+
+    Canvas(modifier = modifier) {
+        val totalWidth = size.width
+        val barWidth = (totalWidth / (barCount * 1.6f)).coerceIn(2.5f, 12f)
+        val gap = (totalWidth - (barWidth * barCount)) / (barCount - 1).coerceAtLeast(1).toFloat()
+        val maxH = size.height
+        for (i in 0 until barCount) {
+            val h = (maxH * levels[i]).coerceAtLeast(barWidth)
+            val x = i * (barWidth + gap)
+            val y = (maxH - h) / 2f
+            drawRoundRect(
+                color = accent.copy(alpha = 0.45f + 0.55f * levels[i]),
+                topLeft = Offset(x, y),
+                size = Size(barWidth, h),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+        }
+    }
+}
+
+/**
  * A slim seek bar that thickens while dragged. Position is read in the draw
  * phase, so the bar moves every frame without recomposing anything.
  */
@@ -1400,17 +1456,41 @@ fun VinylPane(
     modifier: Modifier = Modifier,
 ) {
     var angle by remember { mutableFloatStateOf(0f) }
+    var bassPulse by remember { mutableFloatStateOf(1f) }
+
+    androidx.compose.runtime.DisposableEffect(animate) {
+        if (animate) com.opentune.playback.AudioLevels.hold()
+        onDispose { if (animate) com.opentune.playback.AudioLevels.release() }
+    }
+
     LaunchedEffect(isPlaying, animate) {
         if (!isPlaying || !animate) return@LaunchedEffect
         var last = 0L
         while (true) {
             androidx.compose.runtime.withFrameNanos { now ->
-                if (last != 0L) angle = (angle + (now - last) / 1_000_000_000f * VINYL_DEGREES_PER_SECOND) % 360f
+                if (last != 0L) {
+                    val dt = ((now - last) / 1e9f).coerceIn(0f, 0.1f)
+                    angle = (angle + dt * VINYL_DEGREES_PER_SECOND) % 360f
+                    val lvl = com.opentune.playback.AudioLevels.at(System.nanoTime())?.bass ?: 0f
+                    val target = 1f + (lvl * 0.035f).coerceIn(0f, 0.05f)
+                    bassPulse += (target - bassPulse) * (dt * 10f).coerceAtMost(1f)
+                }
                 last = now
             }
         }
     }
-    val groove = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+
+    val groove = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val vinylSheen = Brush.sweepGradient(
+        0.0f to Color.White.copy(alpha = 0.02f),
+        0.12f to Color.White.copy(alpha = 0.12f),
+        0.25f to Color.White.copy(alpha = 0.02f),
+        0.5f to Color.White.copy(alpha = 0.02f),
+        0.62f to Color.White.copy(alpha = 0.12f),
+        0.75f to Color.White.copy(alpha = 0.02f),
+        1.0f to Color.White.copy(alpha = 0.02f),
+    )
+
     ArtworkSwipeArea(onSwipeNext = onSwipeNext, onSwipePrevious = onSwipePrevious, modifier = modifier.fillMaxWidth()) {
         Box(
             Modifier
@@ -1419,28 +1499,40 @@ fun VinylPane(
                 .align(Alignment.Center)
                 .graphicsLayer {
                     rotationZ = angle
-                    shadowElevation = 30.dp.toPx()
+                    scaleX = bassPulse
+                    scaleY = bassPulse
+                    shadowElevation = 32.dp.toPx()
                     shape = CircleShape
                     clip = true
                 }
-                .background(Color(0xFF111111)),
+                .background(Color(0xFF0F0F12)),
             contentAlignment = Alignment.Center,
         ) {
-            Artwork(
-                song.thumbnailUrl.artworkAt(com.opentune.data.model.PLAYER_ART_PX),
-                Modifier.fillMaxSize(0.62f).clip(CircleShape),
-                CircleShape,
-            )
+            // Grooves and Vinyl light reflections
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val r = size.minDimension / 2
-                // Grooves between the label and the rim.
-                var ring = r * 0.66f
+                // Draw rotating sheen
+                drawCircle(brush = vinylSheen, radius = r)
+                // Concentric micro-grooves
+                var ring = r * 0.52f
                 while (ring < r * 0.98f) {
-                    drawCircle(groove, radius = ring, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
-                    ring += r * 0.035f
+                    drawCircle(groove, radius = ring, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.0f))
+                    ring += r * 0.025f
                 }
-                drawCircle(Color(0xFF111111), radius = r * 0.045f)
-                drawCircle(Color.White.copy(alpha = 0.25f), radius = r * 0.045f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+                // Rim accent
+                drawCircle(Color.White.copy(alpha = 0.15f), radius = r * 0.99f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
+            }
+            // Center record label
+            Artwork(
+                song.thumbnailUrl.artworkAt(com.opentune.data.model.PLAYER_ART_PX),
+                Modifier.fillMaxSize(0.48f).clip(CircleShape),
+                CircleShape,
+            )
+            // Center spindle hole
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize(0.48f)) {
+                val r = size.minDimension / 2
+                drawCircle(Color(0xFF0A0A0C), radius = r * 0.16f)
+                drawCircle(Color.White.copy(alpha = 0.35f), radius = r * 0.16f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8f))
             }
         }
     }

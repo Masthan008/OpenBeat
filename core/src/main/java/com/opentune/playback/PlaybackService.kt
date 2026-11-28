@@ -129,6 +129,11 @@ private class OpenBlastDefaultNotificationProvider(private val context: Context)
         val isActivelyPlaying = p.isPlaying && p.playWhenReady
 
         builder.setChannelId(PLAYBACK_CHANNEL_ID)
+        builder.setSmallIcon(com.opentune.core.R.drawable.ic_stat_opentune)
+        if (title.isNotBlank()) {
+            builder.setContentTitle(title)
+            currentItem?.mediaMetadata?.artist?.toString()?.let { builder.setContentText(it) }
+        }
         builder.setCategory(NotificationCompat.CATEGORY_TRANSPORT)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         // Only mark ongoing while actively playing, so paused notifications can be dismissed/swiped on MI/Xiaomi devices
@@ -567,9 +572,9 @@ class PlaybackService : MediaLibraryService() {
                     description = "OpenBlast persistent music playback controls"
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                     setShowBadge(false)
+                    setSound(null, null)
                 }
                 createNotificationChannel(channel)
-                cancel(7_160)
                 deleteNotificationChannel("live_update")
             }
         }
@@ -624,6 +629,9 @@ class PlaybackService : MediaLibraryService() {
                 putExtra("duration", duration)
                 putExtra("position", position)
                 putExtra("package", packageName)
+                putExtra("extra_notification_capsule", true)
+                putExtra("vivo_origin_island_status", true)
+                putExtra("capsule_status", if (isPlaying) 1 else 2)
             }
             sendBroadcast(vivoMetaIntent)
 
@@ -653,6 +661,9 @@ class PlaybackService : MediaLibraryService() {
                 putExtra("duration", duration)
                 putExtra("position", position)
                 putExtra("package", packageName)
+                putExtra("extra_notification_capsule", true)
+                putExtra("vivo_origin_island_status", true)
+                putExtra("capsule_status", if (isPlaying) 1 else 2)
             }
             sendBroadcast(vivoStateIntent)
         } catch (e: Exception) {
@@ -794,10 +805,10 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         val player = session.player
-        val hasQueue = player.mediaItemCount > 0
-        // Keep foreground service active while there is a media queue, so paused playback
-        // retains status bar notification controls and keeps Vivo Origin Player / Origin Island active.
-        super.onUpdateNotification(session, startInForegroundRequired || hasQueue)
+        val isActivelyPlaying = player.isPlaying && player.playWhenReady
+        // Actively playing audio runs in foreground; paused playback detaches from foreground requirement
+        // while retaining notification in status bar & lockscreen (preventing Android 14/15 background restrictions).
+        super.onUpdateNotification(session, startInForegroundRequired || isActivelyPlaying)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -1,5 +1,85 @@
 [
   {
+    "tag_name": "v2.0.2.4",
+    "name": "OpenBlast v2.0.2.4",
+    "published_at": "2026-11-22T12:00:00Z",
+    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v2.0.2.4",
+    "assets": [
+      {
+        "name": "OpenBlast-v2.0.2.4-arm64-v8a.apk",
+        "size": 11390000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4/OpenBlast-v2.0.2.4-arm64-v8a.apk"
+      },
+      {
+        "name": "OpenBlast-v2.0.2.4-universal.apk",
+        "size": 14080000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4/OpenBlast-v2.0.2.4-universal.apk"
+      },
+      {
+        "name": "OpenBlast-v2.0.2.4-armeabi-v7a.apk",
+        "size": 11110000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4/OpenBlast-v2.0.2.4-armeabi-v7a.apk"
+      },
+      {
+        "name": "OpenBlast-v2.0.2.4-x86_64.apk",
+        "size": 11390000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4/OpenBlast-v2.0.2.4-x86_64.apk"
+      }
+    ],
+    "highlights": [
+      "Complete Notification Overhaul: Resolved status bar notification dismissal, added Android 13-15 runtime permission prompt, and perfected Vivo OriginOS / Dynamic Capsule widgets",
+      "Real-Time AudioLevels Waveform: Added dynamic live audio visualizer pulsing with music amplitude and bass beats",
+      "Vinyl Turntable Player Theme: New vintage Vinyl Record player design featuring realistic spinning record and tonearm physics",
+      "Smart Sleep Timer with Smooth Fade-Out: Gentle 30-second volume attenuation before ending playback so music fades out softly",
+      "Variable Playback Speed & Pitch Control: Adjustable playback tempo from 0.75x to 2.0x with vocal pitch preservation",
+      "Android TV Edition Release & Ambient Screensaver: Dedicated release pipeline for Android TV with D-pad navigation glow and high-res ambient screensaver",
+      "Offline Synced Lyrics Caching: Instant lyrics display even when traveling or offline"
+    ]
+  },
+  {
+    "tag_name": "v2.0.2.4-android-tv",
+    "name": "OpenBlast v2.0.2.4 (Android TV Edition)",
+    "published_at": "2026-11-22T12:00:00Z",
+    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v2.0.2.4-android-tv",
+    "assets": [
+      {
+        "name": "OpenBlast-v2.0.2.4-android-tv-universal.apk",
+        "size": 14080000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4-android-tv/OpenBlast-v2.0.2.4-android-tv-universal.apk"
+      },
+      {
+        "name": "OpenBlast-v2.0.2.4-android-tv-arm64-v8a.apk",
+        "size": 11390000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4-android-tv/OpenBlast-v2.0.2.4-android-tv-arm64-v8a.apk"
+      },
+      {
+        "name": "OpenBlast-v2.0.2.4-android-tv-armeabi-v7a.apk",
+        "size": 11110000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4-android-tv/OpenBlast-v2.0.2.4-android-tv-armeabi-v7a.apk"
+      },
+      {
+        "name": "OpenBlast-v2.0.2.4-android-tv-x86_64.apk",
+        "size": 11390000,
+        "download_count": 0,
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.4-android-tv/OpenBlast-v2.0.2.4-android-tv-x86_64.apk"
+      }
+    ],
+    "highlights": [
+      "Dedicated Android TV Automated Release: Full automated compilation and release pipeline for television and living room setups",
+      "Ambient Living Room Screensaver: High-resolution dimmed ambient screensaver mode with album artwork backdrops, synchronized scrolling lyrics, and clock display during music playback",
+      "D-Pad Remote Navigation Polish: Glowing focus highlights and smooth spring-scale animations when selecting songs, albums, and playback controls",
+      "Living Room Audio Enhancements: Variable playback speeds, quick sound presets, and synchronized volume normalization tuned for TV soundbars and home theater setups",
+      "Clean Leanback Home Feed: Pure music focus without community or promotional notices"
+    ]
+  },
+  {
     "tag_name": "v2.0.2.3",
     "name": "OpenBlast v2.0.2.3",
     "published_at": "2026-11-16T06:45:00Z",

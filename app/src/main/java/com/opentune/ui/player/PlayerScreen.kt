@@ -1176,6 +1176,12 @@ fun PlayerLayout(
                 if (state.ui.statsForNerds) {
                     Box(Modifier.clickable { showSignal = true }) { NerdStatsLine(state.audioFormat) }
                 }
+                if (!apple && !minimal) {
+                    AudioLevelsVisualizer(
+                        playing = state.isPlaying,
+                        modifier = Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 24.dp, vertical = 2.dp)
+                    )
+                }
                 PlayerControls(
                     isPlaying = state.isPlaying,
                     isBuffering = state.isBuffering,
