@@ -247,6 +247,15 @@ object WhatsNew {
         val seen = p.getString("seen", null)
         if (seen == version) return emptyList()
         p.edit().putString("seen", version).apply()
+        val fresh = seen == null && runCatching {
+            val info = if (Build.VERSION.SDK_INT >= 33) {
+                context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            info.firstInstallTime == info.lastUpdateTime
+        }.getOrDefault(true)
+        if (fresh) return emptyList()
         return since(seen, version, com.opentune.BuildConfig.CHANGELOG)
     }
 

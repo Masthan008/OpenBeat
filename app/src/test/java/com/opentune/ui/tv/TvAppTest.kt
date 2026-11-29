@@ -36,6 +36,7 @@ class TvAppTest {
             val app = ApplicationProvider.getApplicationContext<android.app.Application>()
             Shadows.shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.opentune.playback.PlaybackService::class.java))
             AppSettings.updateUi { it.copy(reduceBlur = true, openingAnimation = false, welcome = WelcomeState.SEEN) }
+            app.getSharedPreferences("whats_new", android.content.Context.MODE_PRIVATE).edit().putString("seen", com.opentune.BuildConfig.VERSION_NAME).commit()
         }
     }
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()

@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='opentune-controls-') as directory:
                 source.get_by_label('Available to listeners').uncheck()
                 page.get_by_role('button', name='Add a sample banner').click()
                 page.get_by_role('button', name='Refresh preview', exact=True).click()
-                expect(page.locator('#preview')).to_contain_text('Made for music')
+                expect(page.locator('#preview')).to_contain_text('Welcome to OpenBlast')
                 page.get_by_role('button', name='Publish changes', exact=True).click()
                 expect(page.locator('#publish')).to_be_enabled()
                 expect(page.locator('#status')).to_contain_text('Published.')
