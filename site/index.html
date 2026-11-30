@@ -720,7 +720,7 @@ h3 { font-size: clamp(27px, 2.6vw, 34px); line-height: 1; font-weight: 750; font
 .outro-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 24px; }
 .outro p { font-size: clamp(20px, 2vw, 26px); font-weight: 500; max-width: 30ch; text-wrap: balance; }
 footer { border-top: 1px solid var(--line); padding-block: 52px 64px; }
-footer .wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 36px; }
+footer .wrap { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); gap: 36px; }
 footer h4 { margin: 0 0 14px; font-size: 14px; font-weight: 600; color: var(--muted); }
 footer ul { display: grid; gap: 10px; }
 footer a { text-decoration: none; font-size: 15px; }
@@ -974,8 +974,11 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
       <a href="#releases">Releases</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
+      <a href="contributors/">Contributors</a>
     </nav>
     <div class="nav-right">
+      <a class="btn btn-line btn-small" href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener" title="Star OpenBlast on GitHub"><svg class="line-ico"><use href="#i-star"/></svg>Star</a>
+      <a class="btn btn-line btn-small" href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener" title="Contribute to OpenBlast on GitHub"><svg class="line-ico"><use href="#i-code"/></svg>Contribute</a>
       <a data-latest-apk class="btn btn-small dl" href="https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.1/OpenBlast-v2.0.2.1-arm64-v8a.apk"><svg class="logo-ico"><use href="#i-android"/></svg>Android</a>
       <a class="btn btn-line btn-small ios-btn" href="#iphone"><svg class="logo-ico"><use href="#i-apple"/></svg>iOS<span class="sub">early</span></a>
     </div>
@@ -1054,7 +1057,8 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         <p class="lede fade-in" style="--d:.35s">OpenBlast is a free, open-source music player for Android phones and TVs, Windows, macOS, Linux and the browser, with an early version for iPhone. It plays the YouTube Music catalogue with word-synced lyrics, live radio, podcasts and rooms where friends listen in step.</p>
         <div class="ctas fade-in" style="--d:.45s">
           <a data-latest-apk class="btn btn-ink" id="dl-hero" href="https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.1/OpenBlast-v2.0.2.1-arm64-v8a.apk" download="OpenBlast-v2.0.2.1-arm64-v8a.apk"><svg class="logo-ico"><use href="#i-android"/></svg>Download for Android<span class="sub" id="dl-size">11.4 MB</span></a>
-          <a class="btn btn-line btn-gdrive" id="dl-gdrive" href="https://drive.google.com/drive/folders/1-HV79uPMUXSbphufi_dFcv0ViLNZDdcw?usp=sharing" target="_blank" rel="noopener"><svg class="line-ico"><use href="#i-download"/></svg>Google Drive Mirror</a>
+          <a class="btn btn-line" href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener" title="Star OpenBlast on GitHub"><svg class="line-ico"><use href="#i-star"/></svg>Star on GitHub</a>
+          <a class="btn btn-line" href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener" title="Contribute to OpenBlast on GitHub"><svg class="line-ico"><use href="#i-code"/></svg>Contribute on GitHub</a>
           <a class="btn btn-line" href="#everywhere"><svg class="line-ico"><use href="#i-desktop"/></svg>Desktop, TV and web</a>
         </div>
         <div class="pixel-tip-box fade-in" style="--d:.5s;margin:14px 0;padding:13px 18px;border-radius:14px;background:rgba(10,12,18,0.78);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.22);box-shadow:0 8px 24px rgba(0,0,0,0.35);font-size:13px;line-height:1.55;color:rgba(255,255,255,0.95);">
@@ -1412,6 +1416,13 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         <details><summary>Which Android phones are supported?</summary><p>OpenBlast requires Android 8.0 or newer. Use the universal APK if you are unsure which processor your phone has. Installation instructions are in the <a href="#install">install guide</a>.</p></details>
         <details><summary>Where can I download official releases?</summary><p>Use the signed APKs in the <a href="#releases">Releases section</a> above on this website. Other store listings will be linked here when available.</p></details>
         <details><summary>What usage information is collected?</summary><p>Optional usage counting sends a random installation identifier, app version and daily play totals. You can turn it off in Settings → About. See the <a href="privacy/">privacy policy</a> for app, website and connected-service details.</p></details>
+        <details><summary>How do I star or contribute on GitHub?</summary><p>The project is fully open source under the GPL-3.0 license. Visit our official repository at <a href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener">github.com/Masthan008/OpenBeat</a> to star the project, report bugs, suggest features, or submit pull requests. You can also view our <a href="contributors/">Contributors page</a> to learn about the team behind OpenBlast.</p></details>
+        <details><summary>Does OpenBlast support synchronized and translated lyrics?</summary><p>Yes. OpenBlast supports time-synced lyrics with word-level highlight animations, Romanized pronunciation guides, and inline line translations. Lyrics are retrieved from LRCLIB, Musixmatch, and community providers, with support for offline caching and manual lyric time-offset adjustments.</p></details>
+        <details><summary>How does the Android TV and Google TV edition work?</summary><p>The same universal APK contains a dedicated television layout. When opened on an Android TV or Google TV box, it automatically adapts to a 10-foot widescreen interface navigable with any standard d-pad remote control. You can sign in in seconds by scanning a QR code with your phone.</p></details>
+        <details><summary>Can I import playlists from Spotify or YouTube?</summary><p>Yes. You can import public playlists by pasting a Spotify share link or YouTube Music URL directly into the app. OpenBlast matches and resolves the tracks automatically so you can start listening without manual recreation.</p></details>
+        <details><summary>Does the app support Android Auto and background playback?</summary><p>Yes. OpenBlast features comprehensive Android Auto integration for vehicle head units, lockscreen media controls with seekable scrubbers, and audio playback services designed to run reliably in the background without battery-drain penalties.</p></details>
+        <details><summary>What audio stream quality and formats are supported?</summary><p>OpenBlast delivers high-bitrate Opus and AAC audio streams up to 256 kbps. You can configure separate streaming quality preferences for Wi-Fi and mobile data networks, enable volume loudness normalization, and utilize the built-in system equalizer.</p></details>
+        <details><summary>How do app updates work?</summary><p>OpenBlast features an integrated release updater that checks the official GitHub repository for new signed releases. When an update is published, you receive an in-app notice and can download and apply the update directly from Settings or this website.</p></details>
       </div>
     </div>
   </section>
@@ -1423,6 +1434,8 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         <p>Free, uninterrupted music, yours to keep.</p>
         <div class="ctas">
           <a data-latest-apk class="btn btn-tint" href="#releases"><svg class="logo-ico"><use href="#i-android"/></svg>Download for Android</a>
+          <a class="btn btn-line" href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener" title="Star OpenBlast on GitHub"><svg class="line-ico"><use href="#i-star"/></svg>Star on GitHub</a>
+          <a class="btn btn-line" href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener" title="Contribute to OpenBlast on GitHub"><svg class="line-ico"><use href="#i-code"/></svg>Contribute on GitHub</a>
         </div>
       </div>
     </div>
@@ -1436,6 +1449,7 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
       <p>Free, modern music player. Created by Masthan Valli · Collaborator: Revanth K (rk630) · Testers & Promoters: Akshay, Akhil, Ganesh. OpenBlast isn't affiliated with or endorsed by YouTube, Google, Spotify or any artist or label shown. Covers are shown to illustrate the app.</p>
     </div>
     <div><h4>Product</h4><ul><li><a href="#live">Features</a></li><li><a href="#colour">Colour from the cover</a></li><li><a href="#releases">Releases</a></li><li><a href="#install">Install guide</a></li><li><a href="#everywhere">Desktop, TV and web</a></li><li><a href="#faq">FAQ</a></li><li><a href="https://openblast.vercel.app/" target="_blank" rel="noopener">Web player</a><a href="addons/">Audio add-ons</a><a href="contributors/">Contributors</a><a href="privacy/">Privacy policy</a></li></ul></div>
+    <div><h4>Community</h4><ul><li><a href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener">Star on GitHub</a></li><li><a href="https://github.com/Masthan008/OpenBeat" target="_blank" rel="noopener">Contribute on GitHub</a></li><li><a href="https://github.com/Masthan008/OpenBeat/issues" target="_blank" rel="noopener">Report an Issue</a></li><li><a href="contributors/">Contributors &amp; Team</a></li></ul></div>
     <div><h4>Downloads</h4><ul><li><a href="#releases">Latest Releases</a></li><li><a href="#install">Install Guide</a></li><li><a href="#everywhere">Desktop & TV</a></li><li><a href="#iphone">iOS Guide</a></li></ul></div>
     <div><h4>Support</h4><ul><li><a href="privacy/">Privacy Policy</a></li><li><a href="#faq">Help & FAQ</a></li></ul></div>
   </div>
@@ -1882,7 +1896,7 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         "[Persistent Playlist Backup] Playlists, stars, and library saved to Documents/OpenBlast/backups; automatically survives uninstalls and restores on reinstall",
         "[Notification Bar Playback Fix] Instant playback start/resume directly from the pinned media notification even after clearing app from recent apps",
         "[200% VLC Volume Boost] Smooth audio boost up to 200% (+6 dB) with built-in soft limiting in Remix sheet and Equalizer settings",
-        "[Listen Together Jam & Blends] Instagram Blends-style song attribution badges ('✨ Suggested for' / '🎧 Picked by') in real-time rooms and queues"
+        "[Listen Together Jam & Blends] Instagram Blends-style song attribution badges ('Suggested for' / 'Picked by') in real-time rooms and queues"
       ]
     },
     {

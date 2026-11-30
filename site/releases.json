@@ -269,7 +269,7 @@
       "[Persistent Playlist Backup] Playlists, stars, and library saved to Documents/OpenBlast/backups; automatically survives uninstalls and restores on reinstall",
       "[Notification Bar Playback Fix] Instant playback start/resume directly from the pinned media notification even after clearing app from recent apps",
       "[200% VLC Volume Boost] Smooth audio boost up to 200% (+6 dB) with built-in soft limiting in Remix sheet and Equalizer settings",
-      "[Listen Together Jam & Blends] Instagram Blends-style song attribution badges ('✨ Suggested for' / '🎧 Picked by') in real-time rooms and queues"
+      "[Listen Together Jam & Blends] Instagram Blends-style song attribution badges ('Suggested for' / 'Picked by') in real-time rooms and queues"
     ]
   },
   {
