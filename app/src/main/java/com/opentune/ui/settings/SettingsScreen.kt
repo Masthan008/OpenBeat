@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
@@ -439,6 +440,7 @@ private fun settingsSections(
     var update by remember { mutableStateOf<UpdateCheck.Release?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var supportDialog by remember { mutableStateOf(false) }
+    var showContributors by remember { mutableStateOf(false) }
     val pendingUpdate by UpdateCheck.pending.collectAsState()
     var updateBytes by remember { mutableStateOf(0L) }
     var playerStyleDialog by remember { mutableStateOf(false) }
@@ -542,6 +544,7 @@ private fun settingsSections(
         BuildConfig.VERSION_NAME, onDismiss = { showWhatsNew = false },
     )
     if (supportDialog) com.opentune.ui.components.SupportDialog(onDismiss = { supportDialog = false })
+    if (showContributors) ContributorsDialog(onDismiss = { showContributors = false })
     if (followedDialog) FollowedArtistsDialog(onDismiss = { followedDialog = false })
     if (hiddenDialog) HiddenDialog(onDismiss = { hiddenDialog = false })
     if (appIconDialog) AppIconDialog { appIconDialog = false }
@@ -1616,9 +1619,8 @@ private fun settingsSections(
         Section(
             "Advanced",
             listOf(
-                Entry("Developer & Contributors", "developer author creator Masthan Valli akshay akhil ganesh tester promoter") {
-                    SettingRow("Developer", icon = Icons.Rounded.Person, summary = "Created by Masthan Valli")
-                    SettingRow("Testers & Promoters", icon = Icons.Rounded.Person, summary = "Akshay, Akhil, Ganesh")
+                Entry("Contributors & Team", "developer author creator Masthan Valli rk630 Revanth K akshay akhil ganesh collaborator contributor tester promoter") {
+                    NavRow("Contributors & Team", { showContributors = true }, summary = "Masthan Valli, Revanth K (rk630) & team", icon = Icons.Rounded.Groups)
                 },
                 Entry("What's new", "release notes changelog version highlights") {
                     NavRow("What's new", { showWhatsNew = true }, summary = "Highlights and improvements in ${BuildConfig.VERSION_NAME}", icon = Icons.Rounded.SystemUpdate)

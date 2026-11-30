@@ -473,6 +473,11 @@ export default function SettingsPage() {
                       <span className={settingsUi.value}>Created by Masthan Valli</span>
                     </div>
                     <div className={settingsUi.integration}>
+                      <Glyph Icon={Users} color="#8e5bd8" />
+                      <span className={settingsUi.integrationName}>Collaborator</span>
+                      <span className={settingsUi.value}>Revanth K (rk630)</span>
+                    </div>
+                    <div className={settingsUi.integration}>
                       <Glyph Icon={Users} color="#10b981" />
                       <span className={settingsUi.integrationName}>Testers & Promoters</span>
                       <span className={settingsUi.value}>Akshay, Akhil, Ganesh</span>

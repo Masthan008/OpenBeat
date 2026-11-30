@@ -747,7 +747,8 @@ folder of cover images (they aren't kept in the repository).
 
 ## Team & Contributors
 
-- **Creator & Lead Developer**: Masthan Valli
+- **Creator & Lead Developer**: [Masthan Valli](https://github.com/Masthan008)
+- **Collaborator & Core Contributor**: [Revanth K (rk630)](https://github.com/rk630)
 - **Testers & Promoters**: Akshay, Akhil, Ganesh
 
 ## Disclaimer

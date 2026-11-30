@@ -134,7 +134,7 @@ internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
         "about", "About", "Developer, updates, and diagnostics", Icons.Rounded.Info,
         listOf(
-            "Developer" to listOf("Developer"),
+            "Team" to listOf("Contributors & Team"),
             "Updates" to listOf("What's new", "Check for updates", "Check for updates automatically"),
             "Community" to listOf("Star on GitHub", "GitHub repository", "Support OpenBlast"),
             "Help" to listOf("Show the welcome again", "Count this phone in usage numbers", "Export diagnostics"),
