@@ -81,6 +81,7 @@ struct SearchView: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("search.topResult")
         case let .track(song):
             SongRow(song: song) { player.play([song]) }
         case let .browse(item):

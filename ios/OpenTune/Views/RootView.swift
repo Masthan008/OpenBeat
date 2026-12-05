@@ -65,6 +65,9 @@ struct MiniPlayer: View {
                     .frame(width: 40, height: 40)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("miniPlayer.playPause")
+                // Read by the UI tests to tell whether audio really started.
+                .accessibilityValue(player.isPlaying ? "playing" : player.isBuffering ? "buffering" : "paused")
                 Button { player.next() } label: { Image(systemName: "forward.fill").frame(width: 36, height: 40) }
                     .buttonStyle(.plain)
             }
@@ -73,6 +76,8 @@ struct MiniPlayer: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.08)))
             .contentShape(Rectangle())
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("miniPlayer")
             .onTapGesture(perform: open)
             .gesture(DragGesture(minimumDistance: 20).onEnded { v in
                 if v.translation.height < -30 { open() } else if v.translation.width < -60 { player.next() } else if v.translation.width > 60 { player.previous() }

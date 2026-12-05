@@ -9,7 +9,9 @@ name: iOS
 on:
   push:
     tags: ["v*-ios"]
-    branches: ["main"]
+    # ios/** branches run the build and the Simulator tests too, so iOS work
+    # can be checked before a pull request; only main and tags publish.
+    branches: ["main", "ios/**"]
     paths: ["ios/**", ".github/workflows/ios.yml"]
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
@@ -29,6 +31,148 @@ jobs:
         run: |
           swift --version
           swift test
+
+  # The app in the iOS Simulator, for anyone without a Mac or an iPhone:
+  # UI tests drive it (OpenTuneUITests), and the run's screenshots and screen
+  # recording are uploaded as the "ios-simulator-run" artifact. When the repo
+  # has an APPETIZE_API_TOKEN secret, a Simulator build also goes to
+  # Appetize.io so the app can be tapped through in a browser; set the
+  # APPETIZE_APP_KEY variable to that app's public key to keep one link that
+  # each upload replaces. Independent of the "app" job, so it never blocks
+  # publishing the .ipa.
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: core
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Boot a Simulator and start recording
+        id: sim
+        run: |
+          xcodebuild -version
+          # The first iPhone on the newest installed iOS runtime.
+          udid=$(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS"))
+              | .value |= map(select(.name | startswith("iPhone"))) | select(.value | length > 0)]
+            | sort_by(.key | [scan("[0-9]+") | tonumber]) | last | .value | first | .udid')
+          [ -n "$udid" ] && [ "$udid" != "null" ] || { echo "No iPhone Simulator found"; xcrun simctl list devices available; exit 1; }
+          name=$(xcrun simctl list devices available -j | jq -r --arg u "$udid" '.devices[][] | select(.udid == $u) | .name')
+          echo "Using $name ($udid)"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          mkdir -p "$RUNNER_TEMP/out"
+          nohup xcrun simctl io "$udid" recordVideo --codec=h264 --force "$RUNNER_TEMP/out/simulator-run.mp4" > "$RUNNER_TEMP/record.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/record.pid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: UI tests
+        id: tests
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project OpenBlast.xcodeproj \
+            -scheme OpenTune \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/out/test.log" | grep -E "Test Case|error:|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" "$RUNNER_TEMP/out/test.log"
+
+      - name: Collect screenshots and recording
+        if: always() && steps.sim.outcome == 'success'
+        run: |
+          kill -INT "$(cat "$RUNNER_TEMP/record.pid")" 2>/dev/null || true
+          sleep 5
+          mkdir -p "$RUNNER_TEMP/out/screenshots"
+          if [ -d "$RUNNER_TEMP/TestResults.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/TestResults.xcresult" --output-path "$RUNNER_TEMP/out/screenshots" || true
+            # Name each screenshot after the step that took it.
+            if [ -f "$RUNNER_TEMP/out/screenshots/manifest.json" ]; then
+              jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$RUNNER_TEMP/out/screenshots/manifest.json" |
+                while IFS=$'\t' read -r file nice; do
+                  [ -f "$RUNNER_TEMP/out/screenshots/$file" ] && mv "$RUNNER_TEMP/out/screenshots/$file" "$RUNNER_TEMP/out/screenshots/${nice// /_}" || true
+                done
+            fi
+          fi
+          ls -la "$RUNNER_TEMP/out" "$RUNNER_TEMP/out/screenshots"
+          {
+            echo "### iOS Simulator run (${{ steps.sim.outputs.name }})"
+            echo
+            echo "UI tests: **${{ steps.tests.outcome }}**. Screenshots and a screen recording are in the \`ios-simulator-run\` artifact below."
+            echo
+            echo '```'
+            grep -E "Test Case .* (passed|failed)|error:" "$RUNNER_TEMP/out/test.log" | sed 's/^.*Test Case/Test Case/' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.sim.outcome == 'success'
+        with:
+          name: ios-simulator-run
+          path: ${{ runner.temp }}/out
+
+      - name: Build for Appetize
+        id: appetize_build
+        if: always() && steps.sim.outcome == 'success'
+        working-directory: ios
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+        run: |
+          if [ -z "$APPETIZE_API_TOKEN" ]; then
+            echo "No APPETIZE_API_TOKEN secret; skipping the browser preview."
+            exit 0
+          fi
+          # Both Simulator architectures, so it runs on any Appetize host.
+          xcodebuild build \
+            -project OpenBlast.xcodeproj \
+            -scheme OpenTune \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/sim-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/sim-build.log"; exit 1; }
+          cd build-sim/Build/Products/Release-iphonesimulator
+          zip -qry "$RUNNER_TEMP/OpenBlast-simulator.zip" OpenBlast.app
+          echo "zip=$RUNNER_TEMP/OpenBlast-simulator.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to Appetize
+        if: always() && steps.appetize_build.outputs.zip != ''
+        env:
+          APPETIZE_API_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+          APPETIZE_APP_KEY: ${{ vars.APPETIZE_APP_KEY }}
+        run: |
+          url="https://api.appetize.io/v1/apps"
+          [ -n "$APPETIZE_APP_KEY" ] && url="$url/$APPETIZE_APP_KEY"
+          note="${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
+          response=$(curl -sS --fail-with-body -X POST "$url" \
+            -H "X-API-KEY: $APPETIZE_API_TOKEN" \
+            -F "file=@${{ steps.appetize_build.outputs.zip }}" \
+            --form-string "platform=ios" \
+            --form-string "note=$note")
+          key=$(echo "$response" | jq -r '.publicKey')
+          link=$(echo "$response" | jq -r --arg k "$key" '.publicURL // ("https://appetize.io/app/" + $k)')
+          echo "Appetize: $link"
+          {
+            echo
+            echo "### Try it in your browser"
+            echo
+            echo "[$link]($link) ($note)"
+            if [ -z "$APPETIZE_APP_KEY" ]; then
+              echo
+              echo "Set the repository variable \`APPETIZE_APP_KEY\` to \`$key\` so later runs update this same link instead of making a new app."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   app:
     runs-on: macos-15

@@ -23,6 +23,9 @@ targets:
       - path: OpenTune
     dependencies:
       - package: OpenTuneCore
+    scheme:
+      testTargets:
+        - OpenTuneUITests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.openblast.ios
@@ -45,3 +48,21 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+
+  # UI tests that drive the app in the Simulator; see OpenTuneUITests.swift.
+  OpenTuneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: OpenTuneUITests
+    dependencies:
+      - target: OpenTune
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.openblast.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: OpenTune
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""

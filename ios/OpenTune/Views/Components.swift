@@ -117,6 +117,7 @@ struct SongRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("song.row")
     }
 }
 
