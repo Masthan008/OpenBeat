@@ -53,12 +53,23 @@ final class OpenTuneUITests: XCTestCase {
 
         let playPause = app.buttons["miniPlayer.playPause"]
         XCTAssertTrue(playPause.waitForExistence(timeout: 15), "Mini player never appeared after tapping a song")
-        let started = XCTWaiter.wait(
-            for: [expectation(for: NSPredicate(format: "value == 'playing'"), evaluatedWith: playPause)],
-            timeout: 45
-        )
+        // Watch the player for up to 45 s, keeping every state it passes
+        // through: a song that can't be played is skipped, so an error may
+        // only show for a moment.
+        var seen: [String] = []
+        var playing = false
+        let deadline = Date().addingTimeInterval(45)
+        while Date() < deadline {
+            let state = (playPause.value as? String) ?? "unknown"
+            if seen.last != state {
+                seen.append(state)
+                if state.hasPrefix("error") { shot("06-player-error") }
+            }
+            if state == "playing" { playing = true; break }
+            sleep(1)
+        }
         shot("06-mini-player")
-        XCTAssertEqual(started, .completed, "The song didn't start playing within 45 s (state: \(playPause.value ?? "unknown"))")
+        XCTAssertTrue(playing, "The song didn't start playing within 45 s. Player states seen: \(seen.joined(separator: " → "))")
 
         // Tap the song title side of the mini player to open the full player.
         app.otherElements["miniPlayer"].coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)).tap()

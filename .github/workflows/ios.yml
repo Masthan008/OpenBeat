@@ -103,8 +103,25 @@ jobs:
                   [ -f "$RUNNER_TEMP/out/screenshots/$file" ] && mv "$RUNNER_TEMP/out/screenshots/$file" "$RUNNER_TEMP/out/screenshots/${nice// /_}" || true
                 done
             fi
+            # upload-artifact refuses " : < > | * ? in names (Xcode's failure dumps have them).
+            for f in "$RUNNER_TEMP/out/screenshots"/*; do
+              clean=$(basename "$f" | tr '":<>|*?' '_______')
+              [ "$clean" != "$(basename "$f")" ] && mv "$f" "$RUNNER_TEMP/out/screenshots/$clean" || true
+            done
           fi
           ls -la "$RUNNER_TEMP/out" "$RUNNER_TEMP/out/screenshots"
+          # Each test's result as an annotation, readable on the run page and
+          # through the public API without downloading anything.
+          if [ -f "$RUNNER_TEMP/out/test.log" ]; then
+            grep -E "Test Case .* (passed|failed)|: error: " "$RUNNER_TEMP/out/test.log" | sed 's/^.*Test Case/Test Case/' | head -n 20 |
+              while IFS= read -r line; do
+                msg=$(printf '%s' "$line" | cut -c1-900 | sed 's/%/%25/g')
+                case "$line" in
+                  *passed*) echo "::notice title=UI test::$msg" ;;
+                  *) echo "::error title=UI test::$msg" ;;
+                esac
+              done
+          fi
           {
             echo "### iOS Simulator run (${{ steps.sim.outputs.name }})"
             echo

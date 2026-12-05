@@ -67,7 +67,7 @@ struct MiniPlayer: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("miniPlayer.playPause")
                 // Read by the UI tests to tell whether audio really started.
-                .accessibilityValue(player.isPlaying ? "playing" : player.isBuffering ? "buffering" : "paused")
+                .accessibilityValue(player.isPlaying ? "playing" : player.error.map { "error: \($0)" } ?? (player.isBuffering ? "buffering" : "paused"))
                 Button { player.next() } label: { Image(systemName: "forward.fill").frame(width: 36, height: 40) }
                     .buttonStyle(.plain)
             }
