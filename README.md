@@ -1,12 +1,13 @@
 <p align="center">
-  <img src="docs/banner.jpg" alt="OpenBlast: a free, open-source music player for Android, built on YouTube Music" width="100%">
+  <img src="docs/banner.jpg" alt="OpenBlast: a free, ad-free open-source music player for Android, Android TV, iOS, Wear OS, Desktop and Web" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Masthan008/OpenBeat/releases/latest"><b>Download the latest APK</b></a>
+  <a href="https://github.com/Masthan008/OpenBeat/releases/latest"><b>Download latest release</b></a>
   &nbsp;·&nbsp;
-  <a href="https://openbeat-site.vercel.app/">Website</a>
-  
+  <a href="https://openbeat-site.vercel.app/">Official Website</a>
+  &nbsp;·&nbsp;
+  <a href="https://openblast.vercel.app/">Web Player</a>
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
@@ -17,19 +18,18 @@
   <a href="https://github.com/Masthan008/OpenBeat/actions/workflows/ci.yml"><img src="https://github.com/Masthan008/OpenBeat/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
+  <img src="https://img.shields.io/badge/Platforms-Android%20%C2%B7%20TV%20%C2%B7%20iOS%20%C2%B7%20Wear%20%C2%B7%20Desktop%20%C2%B7%20Web-E5483A" alt="Cross-platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
-  <a href="https://openbeat-site.vercel.app/"><img src="https://img.shields.io/badge/Website-OpenBlast-00C853?logo=vercel&logoColor=white" alt="OpenBlast Official Site"></a>
+  <a href="https://openbeat-site.vercel.app/"><img src="https://img.shields.io/badge/Website-OpenBlast-E5483A?logo=vercel&logoColor=white" alt="OpenBlast Official Site"></a>
 </p>
 
 # OpenBlast
 
-An Android music player for YouTube Music. It talks to YouTube's internal
-("Innertube") API directly, so there's no API key, no account required and
-no server of your own. Sign in if you want your likes and playlists.
+A free, ad-free, open-source music ecosystem for **Android**, **Android TV**, **Wear OS**, **iOS/iPadOS**, **Windows / macOS / Linux Desktop**, and the **Web**. It talks to YouTube's internal ("Innertube") API directly, so there's no API key, no account required, and no server of your own. Sign in if you want your likes and playlists.
 
-Built with Kotlin, Jetpack Compose and Media3. Android 8.0 and newer.
+Built natively for each platform: Kotlin, Jetpack Compose & Media3 on Android/TV/Wear OS; Compose Desktop + JavaFX/FFmpeg on Desktop; Swift & SwiftUI (`AVPlayer`) on iOS; React + Web Extension on the browser.
 
-Build-owner setup and current Last.fm, Discord and extension-update limits are
+Build-owner setup and current Last.fm, Discord and extension-update details are
 documented in [service integrations](docs/service-integrations.md).
 
 ## See it
@@ -77,7 +77,7 @@ OpenBlast's native iOS build is an `.ipa`. It is not currently on the App Store 
    https://openbeat-site.vercel.app/ios/source.json
    ```
 
-3. Open the new OpenTune source, choose **OpenBlast**, and tap **Install**. Let the
+3. Open the new OpenBlast source, choose **OpenBlast**, and tap **Install**. Let the
    installer sign the app with your Apple ID. Enter Apple credentials only into the
    installer you chose, never into an OpenBlast issue, chat or website form.
 4. If iOS asks, enable **Settings → Privacy & Security → Developer Mode**, restart,
@@ -114,20 +114,21 @@ from Safari and choose **Share → Add to Home Screen**. This installs the web a
 not the native IPA. Safari on iOS cannot run our Chrome/Firefox session extension,
 so extension-dependent playback and account features are unavailable there.
 
-The native iOS build currently includes Home, search with recent searches,
+The native iOS/iPadOS build currently includes Home (with pagination), search with recent searches,
 artist/album/playlist browsing, a player with synced lyrics and queue editing,
-shuffle, repeat (off, all, one), playback speed with or without a change of pitch,
-a sleep timer that fades out, background audio, lock-screen controls, AirPlay,
-likes, history, your own playlists, albums and playlists saved with the heart, and
-downloads for listening offline (one song, or Download all on an album or playlist).
-It still has less than Android: no equalizer, no sign-in, no add-on sources and
-lyrics from LRCLIB only.
+multi-client progressive/HLS stream fallbacks, shuffle, repeat (off, all, one),
+playback speed with or without pitch lock, a fade-out sleep timer,
+background audio with main-actor lock-screen controls, AirPlay, adaptive iPad MiniPlayer,
+likes, history, your own playlists, offline downloads with retry backoff,
+and cached offline artwork and LRCLIB lyrics. It still has less than Android:
+no equalizer, no account sign-in, and no add-on sources.
 
 ### Android TV
 
-The phone APK runs on Android TV too, and shows up in the TV's row of
-apps. You drive it with the remote, and the screen stays on while music
-plays.
+The phone APK runs on Android TV too, and shows up in the TV's Leanback row of
+apps. You drive it with the D-pad remote—including the 15-band equalizer, dedicated
+TV keyboard search, Like/Repeat focus controls, and an OLED-safe ambient screensaver
+with burn-in pixel shifting and live synced lyrics—while keeping the screen on.
 
 Typing a password with a remote is no fun, so you sign the TV in from
 your phone instead:
@@ -153,9 +154,9 @@ browser.
 Open it at
 [openblast.vercel.app](https://openblast.vercel.app/).
 
-It's a preview, so not everything from the Android app is there. Audio
-add-ons work for direct FLAC over CORS-enabled media, and the audio stays
-on your own connection with no hosted proxy.
+It includes indexed offline track downloads and playback in IndexedDB, Repeat-One and
+crossfade support, Listen Together rooms, and lossless audio add-ons for direct FLAC
+over CORS-enabled media—all running on your own connection with no hosted proxy.
 
 ## Highlights
 
@@ -340,21 +341,25 @@ on your own connection with no hosted proxy.
   app.
 - **Android Auto.** Browse Home, Recent and Library (Liked, Downloads,
   playlists, radio stations) on the car screen, search by typing or voice ("play … on
-  OpenTune"), and tap a song to play its list from there. Sideloaded
+  OpenBlast"), and tap a song to play its list from there. Sideloaded
   builds show up in Android Auto once "Unknown sources" is turned on in
   Android Auto's developer settings.
-- **Android TV.** The same APK shows up in the TV's row of apps. The remote
-  moves between rows and buttons with a clear highlight, OK opens or plays,
-  and left and right on the seek bar skip through the song. The screen stays
-  on while music plays.
+- **Android TV.** The same APK shows up in the TV's Leanback launcher row.
+  Drive the whole app with a D-pad remote, including full 15-band Equalizer
+  band focus and control, a dedicated TV search keyboard, Like & Repeat focus
+  states, OLED-safe Ambient Screensaver (clock, dimmed cover, live synced lyric,
+  burn-in pixel shift, D-pad wake), and QR phone pairing on your LAN.
+- **Floating lyrics bubble.** Optional overlay pill on Android phones that
+  shows live synced lyrics cleanly over other apps while multitasking.
 - **Wear OS.** A separate watch app (`wear/`) that plays on the watch
   itself, over its Wi-Fi or LTE and Bluetooth headphones, with no phone
   needed. Search by voice or keyboard, play your liked and recent songs on
   the watch, skip, like, see what's up next, and turn the crown for volume.
   It asks for headphones rather than playing from the watch's speaker.
-- **Desktop (early).** A Windows, macOS and Linux app (`desktop/`, run it
+- **Desktop.** A Windows, macOS and Linux app (`desktop/`, run it
   with `./gradlew :desktop:run`; CI builds an MSI, DMG and DEB). It has
-  Home (moods and genres, a speed dial and daily mixes made from what you
+  Discord Rich Presence, system tray playback controls, hardware media key
+  support, unified `~/.openblast` storage, Home (moods and genres, a speed dial and daily mixes made from what you
   play there, quick picks, then YouTube Music's rows page after page, new
   releases and the charts), a Library with your year so far, shortcuts, your
   playlists, your mixes, this month's top songs and artists and what you
@@ -726,19 +731,20 @@ already on the phone, and a CI runner's debug key changes from run to run.
 ## Project layout
 
 ```
-app/src/main/java/com/opentune/
-  data/innertube/   Innertube client and parser, StreamResolver (engine switch),
-                    InnerTubeXResolver, PoToken WebView
-  data/             account, downloads, library, history, lyrics, loudness, settings
-  playback/         PlaybackService (ExoPlayer, cache, loudness, upgrade, sleep timer),
-                    Crossfade, DSP
-  ui/               Compose screens: home, explore, search, library, player, settings
+app/                Android phone & Android TV Compose UI, floating lyrics, TV screensaver
+core/               Shared Kotlin data layer (Innertube, StreamResolver, Media3 playback, DSP, EQ, Downloads, Add-ons)
+wear/               Standalone Wear OS companion app (WatchPlayer, D-pad/crown volume, offline/direct play)
+desktop/            Compose Desktop app for Windows, macOS & Linux (FFmpeg/JavaFX playback, Discord RPC, tray)
 ios/
-  OpenTuneCore/     Swift package: YouTube Music client and parsers, LRCLIB lyrics,
-                    likes and history (Foundation only; `swift test` runs on Linux too)
-  OpenTune/         SwiftUI app: screens, AVPlayer playback, lock screen, AirPlay
+  OpenTuneCore/     Swift package: multi-client Innertube, LRCLIB lyrics, offline cache & downloads
+  OpenTune/         SwiftUI app for iPhone & iPad: AVPlayer playback, lock screen, AirPlay, MiniPlayer
   project.yml       XcodeGen project (`xcodegen generate`, then open in Xcode)
-docs/               README banner, screenshots and the 40-second video
+web/
+  app/              React + Vite web player (IndexedDB offline downloads, IFrame/native add-on audio, Listen Together)
+  extension/        WXT Chrome & Firefox MV3 companion extension
+site/               Official website, contributors page, audio add-ons docs, TV pairing & AltStore source
+usage-api/          Cloudflare Worker + D1 anonymous install/play counter & addon catalog API
+docs/               README banner, screenshots and documentation
 ```
 
 The README's screenshots are drawn from the app's own screens by

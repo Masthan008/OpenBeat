@@ -143,23 +143,141 @@ h3 { font-size: clamp(27px, 2.6vw, 34px); line-height: 1; font-weight: 750; font
 .btn-small { height: 38px; padding: 0 15px; font-size: 14px; gap: 8px; }
 .btn-small svg { width: 16px; height: 16px; }
 
-/* ---------- nav ---------- */
+/* ---------- nav (Liquid Glass Capsule + Fluid Drop Physics) ---------- */
 .nav { position: fixed; top: 0; left: 0; right: 0; z-index: var(--z-nav); padding-top: env(safe-area-inset-top, 0px); color: var(--ink); transition: background-color .4s, color .4s, box-shadow .4s; }
-.nav .wrap { display: flex; align-items: center; gap: 28px; min-height: 64px; flex-wrap: wrap; padding-block: 10px; }
+.nav .wrap { max-width: 1360px; display: flex; align-items: center; gap: clamp(10px, 1.4vw, 20px); min-height: 64px; flex-wrap: nowrap; padding-block: 10px; }
 /* Frosted once the page moves: tinted over the hero, dark after it. */
-.nav.raised { background: color-mix(in oklab, var(--tint) 92%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(20px); backdrop-filter: saturate(1.5) blur(20px); box-shadow: 0 1px 0 color-mix(in oklab, var(--ink) 14%, transparent); }
-.nav.solid { background: color-mix(in oklab, var(--night) 92%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(20px); backdrop-filter: saturate(1.5) blur(20px); color: var(--snow); box-shadow: 0 1px 0 var(--night-line); }
+.nav.raised { background: color-mix(in oklab, var(--tint) 86%, transparent); -webkit-backdrop-filter: saturate(1.7) blur(22px); backdrop-filter: saturate(1.7) blur(22px); box-shadow: inset 0 -1px 0 color-mix(in oklab, #fff 24%, transparent), 0 8px 28px -16px rgba(0,0,0,.28); }
+.nav.solid { background: color-mix(in oklab, var(--night) 86%, transparent); -webkit-backdrop-filter: saturate(1.7) blur(22px); backdrop-filter: saturate(1.7) blur(22px); color: var(--snow); box-shadow: inset 0 -1px 0 rgba(255,255,255,.10), 0 12px 32px -14px rgba(0,0,0,.55); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .nav.raised { background: var(--tint); }
   .nav.solid { background: var(--night); }
 }
-.brand { flex-shrink: 0; display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 21px/1 var(--font); font-stretch: 80%; letter-spacing: -0.01em; }
-.brand img { width: 30px; height: 30px; border-radius: 9px; }
+.brand { flex-shrink: 0; display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 21px/1 var(--font); font-stretch: 80%; letter-spacing: -0.01em; transition: transform .35s var(--ease); }
+.brand:hover { transform: translateY(-1px); }
+.brand img { width: 30px; height: 30px; border-radius: 8px; }
 .nav.solid .brand img { box-shadow: 0 0 0 1px var(--night-line); }
-.nav nav { display: flex; gap: 22px; }
-.nav nav a { text-decoration: none; font-size: 15px; font-weight: 500; opacity: .78; transition: opacity .2s; }
-.nav nav a:hover { opacity: 1; }
-.nav-right { flex-wrap: wrap; min-width: 0; margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+/* Liquid Glass Pill Track */
+.nav nav.nav-glass {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in oklab, rgba(255,255,255,.18) 65%, color-mix(in oklab, var(--ink) 12%, transparent));
+  -webkit-backdrop-filter: saturate(1.85) blur(20px);
+  backdrop-filter: saturate(1.85) blur(20px);
+  border: 1px solid color-mix(in oklab, #fff 36%, color-mix(in oklab, var(--ink) 20%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.45),
+    inset 0 -1px 0 rgba(0,0,0,.10),
+    0 10px 26px -14px rgba(0,0,0,.28);
+  transition: background-color .45s var(--ease), border-color .45s var(--ease), box-shadow .45s var(--ease);
+}
+.nav.solid nav.nav-glass {
+  background: color-mix(in oklab, var(--night-2) 74%, rgba(255,255,255,.04));
+  border-color: rgba(255,255,255,.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.18),
+    inset 0 -1px 0 rgba(0,0,0,.45),
+    0 14px 32px -14px rgba(0,0,0,.62);
+}
+
+/* Moving Liquid Glass Drop Lens */
+.nav-drop {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: calc(100% - 8px);
+  width: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform-origin: center center;
+  will-change: transform, width, opacity;
+  background: linear-gradient(
+    180deg,
+    rgba(255,255,255,.60) 0%,
+    rgba(255,255,255,.28) 54%,
+    rgba(255,255,255,.40) 100%
+  );
+  -webkit-backdrop-filter: blur(12px) saturate(1.8) brightness(1.08);
+  backdrop-filter: blur(12px) saturate(1.8) brightness(1.08);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255,255,255,.88),
+    inset 0 -1.5px 2px rgba(0,0,0,.14),
+    inset 0 0 0 1px rgba(255,255,255,.42),
+    0 4px 16px -4px rgba(0,0,0,.22);
+  transition: opacity .28s var(--ease), background .4s var(--ease), box-shadow .4s var(--ease);
+}
+.nav-drop.ready { opacity: 1; }
+.nav-drop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    72px 26px at var(--gx, 50%) 18%,
+    rgba(255,255,255,.82) 0%,
+    rgba(255,255,255,.18) 48%,
+    transparent 76%
+  );
+  pointer-events: none;
+}
+.nav-drop::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255,255,255,.28), transparent 22%, transparent 78%, rgba(255,255,255,.24));
+  opacity: .55;
+  pointer-events: none;
+}
+.nav.solid .nav-drop {
+  background: linear-gradient(
+    180deg,
+    rgba(255,255,255,.22) 0%,
+    color-mix(in oklab, var(--tint) 24%, rgba(255,255,255,.08)) 58%,
+    rgba(255,255,255,.14) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1px rgba(255,255,255,.42),
+    inset 0 -1.5px 2px rgba(0,0,0,.45),
+    inset 0 0 0 1px rgba(255,255,255,.18),
+    0 6px 20px -4px color-mix(in oklab, var(--tint) 38%, rgba(0,0,0,.68));
+}
+.nav.solid .nav-drop::before {
+  background: radial-gradient(
+    72px 26px at var(--gx, 50%) 18%,
+    rgba(255,255,255,.36) 0%,
+    color-mix(in oklab, var(--tint) 20%, transparent) 52%,
+    transparent 78%
+  );
+}
+
+.nav nav.nav-glass a {
+  position: relative;
+  z-index: 1;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1;
+  padding: 8px 11px;
+  border-radius: 999px;
+  opacity: .86;
+  white-space: nowrap;
+  transition: opacity .22s var(--ease), transform .25s var(--ease), color .25s var(--ease);
+}
+.nav nav.nav-glass a:hover,
+.nav nav.nav-glass a.is-hot { opacity: 1; }
+.nav nav.nav-glass a:active { transform: scale(.95); }
+
+.nav-right { flex-wrap: nowrap; flex-shrink: 0; min-width: 0; margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.nav-right .btn-small { height: 36px; padding: 0 12px; font-size: 13.5px; gap: 6px; }
 .nav .dl { background: var(--ink); color: var(--tint); }
 .nav.solid .dl { background: var(--tint); color: var(--ink); }
 .readline { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--tint); transform-origin: left; transform: scaleX(0); opacity: 0; transition: opacity .4s; }
@@ -746,8 +864,8 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
 @media (min-width: 900px) {
   .hero h1 { font-size: clamp(64px, 8.4vw, 96px); }
 }
-@media (max-width: 1120px) {
-  .nav nav { display: none; }
+@media (max-width: 1160px) {
+  .nav nav.nav-glass { display: none; }
 }
 @media (max-width: 900px) {
   .hero-grid, .crate-grid, .ios, .faq-grid { grid-template-columns: minmax(0, 1fr); }
@@ -777,12 +895,14 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   .crate p, .crate-steps span { display: none; }
   .hz span:nth-child(2n) { visibility: hidden; }
   .eq { height: 170px; }
-  .nav .gh { display: none; }
+  .nav .gh, .nav-right a[title*="GitHub"] { display: none; }
   .nav .ios-btn .sub { display: none; }
   /* Discord stays, as its logo only, so the three nav buttons don't crowd. */
   .nav .dc span { display: none; }
+  .nav { max-width: 100vw; }
   .nav .dc { padding: 0 11px; }
-  .nav .wrap { gap: 10px; }
+  .nav .wrap { gap: 10px; max-width: 100vw; flex-wrap: wrap; }
+  .nav-right { flex-wrap: wrap; }
   .nav-right .btn-small { padding: 0 12px; gap: 6px; }
   .ticker-list { font-size: 17px; padding-block: 16px; }
   .ctas .btn { flex: 1 1 auto; justify-content: center; }
@@ -966,7 +1086,8 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
     <a class="brand" href="#top" aria-label="OpenBlast home">
       <img src="img/openblast-logo.png?v=20261206" width="30" height="30" alt="" style="border-radius:8px" aria-hidden="true"><span>OpenBlast</span>
     </a>
-    <nav aria-label="Sections">
+    <nav class="nav-glass" id="nav-links" aria-label="Sections">
+      <span class="nav-drop" id="nav-drop" aria-hidden="true"></span>
       <a href="#live">Features</a>
       <a href="#colour">Colour</a>
       <a href="#screens">Screens</a>
@@ -2563,6 +2684,182 @@ const updateHeaderHeight = () => document.documentElement.style.setProperty('--n
 new ResizeObserver(updateHeaderHeight).observe(siteHeader);
 window.addEventListener('pageshow', updateHeaderHeight);
 updateHeaderHeight();
+
+// Liquid Glass Drop physics for header navigation
+(function initLiquidNavDrop() {
+  const glass = document.getElementById("nav-links");
+  const drop = document.getElementById("nav-drop");
+  if (!glass || !drop) return;
+  const links = Array.from(glass.querySelectorAll("a"));
+  if (!links.length) return;
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sections = links
+    .map((a) => {
+      const href = a.getAttribute("href") || "";
+      if (!href.startsWith("#")) return null;
+      const sec = document.getElementById(href.slice(1));
+      return sec ? { a, sec } : null;
+    })
+    .filter(Boolean);
+
+  let active = links[0];
+  let hover = null;
+  let metrics = new Map();
+  let x = 0, w = 0, vx = 0, vw = 0;
+  let tx = 0, tw = 0;
+  let pressSquash = 0, vSquash = 0;
+  let gx = 50;
+  let rafId = 0, lastT = 0, ready = false;
+  let clickLockUntil = 0;
+
+  function measure() {
+    if (glass.offsetParent === null) return false;
+    const map = new Map();
+    for (const a of links) {
+      map.set(a, { left: a.offsetLeft, width: a.offsetWidth });
+    }
+    metrics = map;
+    return true;
+  }
+
+  function applyDom(px, pw, sx, sy) {
+    drop.style.width = pw.toFixed(2) + "px";
+    drop.style.transform =
+      "translate3d(" + px.toFixed(2) + "px, 0, 0) scale(" + sx.toFixed(4) + ", " + sy.toFixed(4) + ")";
+    drop.style.setProperty("--gx", gx.toFixed(1) + "%");
+  }
+
+  function setTarget(el, immediate) {
+    const m = metrics.get(el);
+    if (!m) return;
+    tx = m.left;
+    tw = m.width;
+    links.forEach((l) => l.classList.toggle("is-hot", l === el));
+    if (!ready || immediate || reducedMotion) {
+      x = tx; w = tw; vx = 0; vw = 0; pressSquash = 0; vSquash = 0;
+      ready = true;
+      drop.classList.add("ready");
+      applyDom(x, w, 1, 1);
+      return;
+    }
+    startLoop();
+  }
+
+  function startLoop() {
+    if (rafId) return;
+    lastT = performance.now();
+    rafId = requestAnimationFrame(step);
+  }
+
+  function step(now) {
+    const dt = Math.min(0.032, Math.max(0.002, (now - lastT) / 1000));
+    lastT = now;
+
+    // Second-order damped spring physics (underdamped liquid drop motion)
+    const k = 360;
+    const damp = 21.5;
+    const ax = k * (tx - x) - damp * vx;
+    const aw = k * (tw - w) - damp * vw;
+    vx += ax * dt;
+    vw += aw * dt;
+    x += vx * dt;
+    w += vw * dt;
+
+    // Tactile jelly squash oscillator
+    const ak = 440 * (0 - pressSquash) - 18 * vSquash;
+    vSquash += ak * dt;
+    pressSquash += vSquash * dt;
+
+    // Viscous droplet stretch proportional to horizontal travel speed
+    const stretch = Math.min(0.28, Math.abs(vx) * 0.00042);
+    const sx = Math.max(0.75, 1 + stretch + pressSquash * 0.14);
+    const sy = Math.max(0.76, 1 - stretch * 0.42 - pressSquash * 0.11);
+
+    applyDom(x, Math.max(12, w), sx, sy);
+
+    const settled =
+      Math.abs(tx - x) < 0.08 &&
+      Math.abs(tw - w) < 0.08 &&
+      Math.abs(vx) < 0.6 &&
+      Math.abs(vw) < 0.6 &&
+      Math.abs(pressSquash) < 0.003 &&
+      Math.abs(vSquash) < 0.02;
+
+    if (settled) {
+      x = tx; w = tw; vx = 0; vw = 0; pressSquash = 0; vSquash = 0;
+      applyDom(x, w, 1, 1);
+      rafId = 0;
+    } else {
+      rafId = requestAnimationFrame(step);
+    }
+  }
+
+  function updateActiveFromScroll() {
+    if (hover || performance.now() < clickLockUntil) return;
+    const navH = siteHeader ? siteHeader.getBoundingClientRect().height : 64;
+    const marker = window.scrollY + navH + Math.min(180, window.innerHeight * 0.25);
+    let current = links[0];
+    for (const item of sections) {
+      const top = item.sec.getBoundingClientRect().top + window.scrollY;
+      if (top <= marker) current = item.a;
+    }
+    if (current !== active) {
+      active = current;
+      setTarget(active, false);
+    }
+  }
+
+  links.forEach((a) => {
+    a.addEventListener("pointerenter", () => {
+      hover = a;
+      gx = 50;
+      setTarget(a, false);
+    });
+    a.addEventListener("pointermove", (e) => {
+      const r = a.getBoundingClientRect();
+      if (r.width > 0) {
+        gx = Math.max(8, Math.min(92, ((e.clientX - r.left) / r.width) * 100));
+        if (!rafId) drop.style.setProperty("--gx", gx.toFixed(1) + "%");
+      }
+    });
+    a.addEventListener("focus", () => {
+      hover = a;
+      setTarget(a, false);
+    });
+    a.addEventListener("blur", () => {
+      if (hover === a) { hover = null; setTarget(active, false); }
+    });
+    a.addEventListener("pointerdown", () => {
+      if (!reducedMotion) { pressSquash = -0.35; vSquash = -2.2; startLoop(); }
+    });
+    a.addEventListener("click", () => {
+      active = a;
+      clickLockUntil = performance.now() + 750;
+      if (!reducedMotion) { pressSquash = 0.28; vSquash = 3.4; }
+      setTarget(a, false);
+    });
+  });
+
+  glass.addEventListener("pointerleave", () => {
+    hover = null;
+    gx = 50;
+    setTarget(active, false);
+  });
+
+  new ResizeObserver(() => {
+    if (measure()) setTarget(hover || active, !ready);
+  }).observe(glass);
+
+  window.addEventListener("scroll", updateActiveFromScroll, { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { if (measure()) setTarget(hover || active, true); });
+  }
+  if (measure()) {
+    updateActiveFromScroll();
+    setTarget(hover || active, true);
+  }
+})();
 
 // Live Countdown Timer for OpenTube Launch (Jan 1, 2027)
 (function initOpenTubeTimer() {
