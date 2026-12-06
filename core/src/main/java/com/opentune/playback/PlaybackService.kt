@@ -121,6 +121,7 @@ class DismissNotificationReceiver : BroadcastReceiver() {
     }
 }
 
+@OptIn(UnstableApi::class)
 private class OpenBlastDefaultNotificationProvider(private val context: Context) : DefaultMediaNotificationProvider(
     context,
     NotificationIdProvider { 7_160 },
@@ -176,6 +177,7 @@ private class OpenBlastDefaultNotificationProvider(private val context: Context)
     }
 }
 
+@OptIn(UnstableApi::class)
 private class OpenBlastMediaNotificationProvider(
     private val delegate: DefaultMediaNotificationProvider,
 ) : MediaNotification.Provider {

@@ -96,7 +96,12 @@ object Ringtones {
                 if (timestamp >= endMs * 1_000) break
                 if (timestamp >= startMs * 1_000) {
                     if (firstTimestamp == Long.MIN_VALUE) firstTimestamp = timestamp
-                    info.set(0, size, timestamp - firstTimestamp, extractor.sampleFlags)
+                    val sampleFlags = extractor.sampleFlags
+                    require(sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0) { "Encrypted audio cannot be exported as a ringtone clip" }
+                    val codecFlags =
+                        (if (sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME else 0) or
+                            (if (sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0) android.media.MediaCodec.BUFFER_FLAG_PARTIAL_FRAME else 0)
+                    info.set(0, size, timestamp - firstTimestamp, codecFlags)
                     muxer.writeSampleData(outputTrack, buffer, info)
                 }
                 if (!extractor.advance()) break
