@@ -462,6 +462,8 @@ data class InterfaceSettings(
     val playerMotion: PlayerMotion = PlayerMotion.SPRING,
     /** How the player's cover gives way to the next song's. */
     val coverChange: CoverChange = CoverChange.FADE,
+    /** On Android TV, show an OLED-safe ambient screensaver after inactivity while playing. */
+    val tvScreensaver: Boolean = true,
     /** The first-run welcome: whether it's still to be shown. See [com.opentune.data.Welcome]. */
     val welcome: WelcomeState = WelcomeState.UNDECIDED,
     /** On wide windows (tablets, unfolded phones, phones on their side): the tabs in a rail and pages in a readable column. */
@@ -561,6 +563,10 @@ data class LibrarySettings(
     val downloadQuality: AudioQuality = AudioQuality.MAX,
     val downloadNetwork: DownloadNetworkPolicy = DownloadNetworkPolicy.WIFI_OR_MOBILE,
     val downloadWifiOnly: Boolean = false,
+    /** Keep this many recently played YouTube tracks in a managed offline cache; 0 disables it. */
+    val offlineRecentCount: Int = 0,
+    /** Keep automatically cached listens waiting until the phone is charging. */
+    val offlineRecentChargingOnly: Boolean = false,
     /** Also copy each download into the phone's Music folder, in a format other apps play; see [com.opentune.data.download.DownloadExport]. */
     val exportDownloads: Boolean = false,
     /** Leave out songs and albums marked explicit; see [com.opentune.data.ContentFilter]. */

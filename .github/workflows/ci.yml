@@ -23,8 +23,9 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Usage deduplication and website scripts
+      - name: Usage deduplication, emoji check, and website scripts
         run: |
+          python scripts/check-no-emojis.py
           node --test usage-api/worker.test.mjs usage-api/addons.test.mjs usage-api/dashboard/model.test.mjs examples/audio-addon/worker.test.mjs
           node --test services/lossless-addon/control.test.mjs services/lossless-addon/server.test.mjs services/lossless-addon/cache.test.mjs services/lossless-addon/pool.test.mjs services/lossless-addon/usage-server.test.mjs services/lossless-addon/worker.test.mjs services/lossless-addon/control-ui.test.mjs
           node --check services/lossless-addon/control.js
@@ -184,3 +185,24 @@ jobs:
         with:
           name: website-reports
           path: website-reports/
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - name: Web app & extension typecheck, tests, and build
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @opentune/app typecheck
+          pnpm --filter @opentune/app test
+          pnpm --filter @opentune/app build
+          pnpm --filter @opentune/extension typecheck
+          pnpm --filter @opentune/extension build

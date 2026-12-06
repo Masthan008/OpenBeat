@@ -483,7 +483,7 @@ export default function SettingsPage() {
                       <span className={settingsUi.value}>Akshay, Akhil, Ganesh</span>
                     </div>
                   </section>
-                  <p className={settingsUi.footer}>OpenBlast v2.0.0. High-fidelity audio streaming and music discovery.</p>
+                  <p className={settingsUi.footer}>OpenBlast v2.0.2.5. High-fidelity audio streaming and music discovery.</p>
                 </Section>
               )}
             </div>

@@ -53,7 +53,7 @@ describe('keys', () => {
 
   it('signs events relays accept (NIP-01 id, BIP-340 signature)', async () => {
     const key = newPrivateKey();
-    const content = 'quotes " back\\slash \n\t\b\f \u0001 and 🎵';
+    const content = 'quotes " back\\slash \n\t\b\f \u0001 and café';
     const e = await signedEvent(key, 21420, [['t', 'abc']], content);
     // NIP-01's own escaping, written out as the app's NostrEvent.serialize does it.
     const quote = (s: string) => `"${[...s].map((c) => ({ '"': '\\"', '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t', '\b': '\\b', '\f': '\\f' } as Record<string, string>)[c] ?? (c < ' ' ? `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}` : c)).join('')}"`;

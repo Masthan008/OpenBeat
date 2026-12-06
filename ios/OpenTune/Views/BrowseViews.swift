@@ -58,7 +58,9 @@ struct CollectionView: View {
                     Menu {
                         Button { library.downloadAll(page.songs) } label: { Label("Download all", systemImage: "arrow.down.circle") }
                         Button { page.songs.forEach { player.addToQueue($0) } } label: { Label("Add to queue", systemImage: "text.append") }
-                        ShareLink(item: URL(string: "https://music.youtube.com/browse/\(browseId)")!) { Label("Share", systemImage: "square.and.arrow.up") }
+                        if let browseUrl = URL(string: "https://music.youtube.com/browse/\(browseId)") {
+                            ShareLink(item: browseUrl) { Label("Share", systemImage: "square.and.arrow.up") }
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
@@ -69,7 +71,7 @@ struct CollectionView: View {
     private var header: some View {
         ZStack {
             Artwork(url: page?.thumbnailUrl, size: Art.header, corner: 0)
-                .frame(height: 360).blur(radius: 50).opacity(0.55).clipped()
+                .frame(maxWidth: .infinity).frame(height: 360).blur(radius: 50).opacity(0.55).clipped()
                 .overlay(LinearGradient(colors: [.clear, Theme.background], startPoint: .center, endPoint: .bottom))
             VStack(spacing: 10) {
                 Artwork(url: page?.thumbnailUrl, size: Art.header, corner: 14)
@@ -162,6 +164,7 @@ struct ArtistView: View {
         }
         .ignoresSafeArea(edges: .top)
         .background(Theme.background)
+        .navigationTitle(page?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .task { if page == nil { await load() } }
     }

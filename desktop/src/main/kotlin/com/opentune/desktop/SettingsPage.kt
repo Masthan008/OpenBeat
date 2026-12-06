@@ -635,6 +635,40 @@ private fun ConnectedSection() {
             )
         }
     }
+
+    val discordEnabled by DiscordPresence.enabled.collectAsState()
+    val discordStatus by DiscordPresence.status.collectAsState()
+    val discordAppId by DiscordPresence.ownAppId.collectAsState()
+    var ownDiscordId by remember(discordAppId) { mutableStateOf(discordAppId) }
+    var discordIdError by remember { mutableStateOf<String?>(null) }
+    Section("Discord Rich Presence") {
+        SwitchRow(
+            "Discord Rich Presence",
+            when (discordStatus) {
+                DiscordPresence.Status.Connected -> "Connected to Discord and showing what you play."
+                DiscordPresence.Status.NotRunning -> "Enabled — waiting for Discord desktop app."
+                DiscordPresence.Status.NoApp -> "Needs a Discord Application ID below."
+                DiscordPresence.Status.Off -> "Show your current track and progress on your Discord profile."
+            },
+            discordEnabled,
+            DiscordPresence::setEnabled,
+        )
+        if (!DiscordPresence.buildHasApp) {
+            OutlinedTextField(
+                ownDiscordId,
+                { ownDiscordId = it; discordIdError = null },
+                label = { Text("Discord Application ID (17-20 digits)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            discordIdError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = {
+                if (!DiscordPresence.setOwnAppId(ownDiscordId)) {
+                    discordIdError = "Enter a valid 17-20 digit Discord Application ID or leave blank."
+                }
+            }) { Text("Save Application ID") }
+        }
+    }
 }
 
 /** Check for app updates against the official OpenBlast releases. */
@@ -731,10 +765,14 @@ private fun checkDesktopUpdate(): UpdateCheckResult {
                 if (resp.isSuccessful) {
                     val body = resp.body?.string().orEmpty()
                     val arr = org.json.JSONArray(body)
-                    if (arr.length() > 0) {
-                        val first = arr.getJSONObject(0)
-                        tag = first.optString("tag_name")
-                        pageUrl = first.optString("html_url")
+                    for (i in 0 until arr.length()) {
+                        val candidate = arr.getJSONObject(i)
+                        val t = candidate.optString("tag_name")
+                        if (t.isNotBlank() && !t.endsWith("-android-tv") && !t.endsWith("-ios")) {
+                            tag = t
+                            pageUrl = candidate.optString("html_url")
+                            break
+                        }
                     }
                 }
             }

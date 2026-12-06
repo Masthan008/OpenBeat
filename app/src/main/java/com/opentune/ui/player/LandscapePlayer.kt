@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.media3.common.Player
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -105,6 +107,7 @@ internal fun LandscapePlayer(
     side: (@Composable () -> Unit)? = null,
     /** Off while the full lyrics are on the left, so the lines aren't shown twice. */
     showLines: Boolean = true,
+    buffered: () -> Long = { 0L },
 ) {
     val television = com.opentune.ui.tv.LocalIsTv.current
     val playFocus = remember { FocusRequester() }
@@ -173,7 +176,7 @@ internal fun LandscapePlayer(
                     RoundIcon(Icons.Rounded.MoreHoriz, "More", onMore)
                     RoundIcon(Icons.Rounded.KeyboardArrowDown, "Close player", actions.collapse)
                 }
-                if (television) SeekBar(position, { 0L }, state.durationMs, actions.seekTo)
+                if (television) SeekBar(position, buffered, state.durationMs, actions.seekTo)
                 else TimeBar(position, state.durationMs, actions.seekTo)
                 if (state.ui.sourcePill) SourceQualityBadge(song.videoId, state.audioFormat, onClick = onSignal, modifier = Modifier.align(Alignment.CenterHorizontally))
                 // The line being sung and the next, together above the controls, in the lyrics' own type.
@@ -204,11 +207,16 @@ internal fun LandscapePlayer(
                     if (showCast) com.opentune.ui.cast.CastSheet(onDismiss = { showCast = false })
                 }
                 if (television) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    RoundIcon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", onLike)
+                    RoundIcon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", onLike, tint = if (liked) scheme.primary else scheme.onSurface)
                     RoundIcon(outputRoute.icon, "Audio output", { showOutput = true })
                     RoundIcon(Icons.Rounded.Lyrics, "Lyrics", onLyrics)
                     RoundIcon(Icons.Rounded.Shuffle, "Shuffle", actions.toggleShuffle, tint = if (state.shuffle) scheme.primary else scheme.onSurface)
-                    RoundIcon(Icons.Rounded.Repeat, "Repeat", actions.cycleRepeat)
+                    RoundIcon(
+                        if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        "Repeat",
+                        actions.cycleRepeat,
+                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) scheme.primary else scheme.onSurface,
+                    )
                     RoundIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", onQueue)
                 }
                 if (roomy) {

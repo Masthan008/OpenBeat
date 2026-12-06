@@ -25,6 +25,10 @@ class WatchPlayer @JvmOverloads constructor(
     val hasNext = player.hasNext
     val queue = player.queue
     val currentIndex = player.currentIndex
+    val error = player.error
+    val durationMs = player.durationMs
+    val shuffleEnabled = player.shuffleEnabled
+    val repeatMode = player.repeatMode
 
     sealed interface Found {
         data object Idle : Found
@@ -55,6 +59,9 @@ class WatchPlayer @JvmOverloads constructor(
     fun skipNext() = player.skipNext()
     fun skipPrevious() = player.skipPrevious()
     fun playQueueItem(index: Int) = player.playQueueItem(index)
+    fun toggleShuffle() = player.toggleShuffle()
+    fun cycleRepeat() = player.cycleRepeatMode()
+    fun currentPositionMs(): Long = player.currentPositionMs()
 
     override fun onCleared() {
         player.disconnect()

@@ -194,7 +194,7 @@ internal fun readBack(qr: QrModules, scale: Int = 4, quiet: Int = 4): String? {
 
 /** Opens the share sheet with mobile app link and web fallback. */
 internal fun shareRoom(context: Context, code: RoomCode) {
-    val text = "Join my Listen Together room on OpenBlast!\nRoom code: ${code.pretty}\n\n📱 Open in OpenBlast App:\n${code.appLink}\n\n🌐 Or join on Web:\n${code.link}"
+    val text = "Join my Listen Together room on OpenBlast!\nRoom code: ${code.pretty}\n\nOpen in OpenBlast App:\n${code.appLink}\n\nOr join on Web:\n${code.link}"
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Invite to your room"))
 }
 

@@ -80,6 +80,22 @@ export async function getOfflineTracks(): Promise<OfflineTrackRecord[]> {
   }
 }
 
+/** Retrieve a single offline track by videoId */
+export async function getOfflineTrack(videoId: string): Promise<OfflineTrackRecord | null> {
+  try {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(videoId);
+      req.onsuccess = () => resolve((req.result as OfflineTrackRecord | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Check if a track is stored offline */
 export async function isTrackOffline(videoId: string): Promise<boolean> {
   try {
@@ -242,8 +258,10 @@ export async function downloadTrack(track: Track): Promise<{ success: boolean; m
       document.body.removeChild(a);
     }
 
-    // Save to offline storage database
-    await saveTrackOffline(track, blob);
+    // Save to offline storage database only when an audio blob was fetched successfully
+    if (blob && blob.size > 0) {
+      await saveTrackOffline(track, blob);
+    }
 
     return { success: true };
   } catch (error) {

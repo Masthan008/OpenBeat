@@ -214,6 +214,7 @@ struct LyricsPane: View {
                     }
                     .onAppear { proxy.scrollTo(max(active, 0), anchor: .center) }
                 }
+                .id(player.current?.videoId)
                 .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.85), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             case let .plain(text, source)?:
                 ScrollView(showsIndicators: false) {
@@ -241,6 +242,7 @@ struct LyricsPane: View {
 
 struct QueuePane: View {
     @EnvironmentObject private var player: Player
+    @State private var editing = false
 
     var body: some View {
         List {
@@ -250,15 +252,23 @@ struct QueuePane: View {
                 }
             }
             Section {
-                ForEach(Array(player.upNext.enumerated()), id: \.element.videoId) { offset, song in
+                ForEach(Array(player.upNext.enumerated()), id: \.offset) { offset, song in
                     SongRow(song: song) { player.jump(to: player.index + 1 + offset) }.listRowBackground(Color.clear)
                 }
                 .onDelete { player.remove(at: $0) }
                 .onMove { player.move(from: $0, to: $1) }
             } header: {
-                HStack {
+                HStack(spacing: 12) {
                     Text("Up next")
                     Spacer()
+                    if !player.upNext.isEmpty {
+                        Button(editing ? "Done" : "Reorder") { editing.toggle() }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                        Button("Clear") { player.clearUpNext() }
+                            .font(.caption)
+                            .foregroundStyle(Theme.subtle)
+                    }
                     Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
                         .labelsHidden().tint(Theme.accent)
                     Text("Autoplay").font(.caption)
@@ -267,7 +277,7 @@ struct QueuePane: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .environment(\.editMode, .constant(.active))
+        .environment(\.editMode, .constant(editing ? .active : .inactive))
     }
 }
 

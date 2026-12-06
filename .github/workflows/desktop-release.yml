@@ -104,7 +104,7 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
           DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID || secrets.DISCORD_APP_ID }}
-        run: ./gradlew --no-daemon ${{ matrix.tasks }} :desktop:createDistributable
+        run: ./gradlew --no-daemon :desktop:test ${{ matrix.tasks }} :desktop:createDistributable
             # The packaged app on its own trimmed runtime: FFmpeg, GraalJS and SQLite must load there too.
       - name: Packaged app self-check
         if: runner.os != 'Windows'
@@ -124,7 +124,7 @@ jobs:
             Linux)
               for f in "$bin"/deb/*.deb; do cp "$f" "$out/OpenBlast-$TAG-linux-amd64.deb"; done
               for f in "$bin"/rpm/*.rpm; do cp "$f" "$out/OpenBlast-$TAG-linux-x86_64.rpm"; done
-              app_dir="$bin/app/OpenBlast"; [ ! -d "$app_dir" ] && app_dir="$bin/app/OpenTune"; desktop/packaging/appimage.sh "$app_dir" "$out/OpenBlast-$TAG-linux-x86_64.AppImage" || true
+              app_dir="$bin/app/OpenBlast"; [ ! -d "$app_dir" ] && app_dir="$bin/app/OpenTune"; desktop/packaging/appimage.sh "$app_dir" "$out/OpenBlast-$TAG-linux-x86_64.AppImage"
               ;;
             Windows)
               for f in "$bin"/msi/*.msi; do cp "$f" "$out/OpenBlast-$TAG-windows-x64.msi"; done
@@ -149,5 +149,6 @@ jobs:
           if [ ${#files[@]} -gt 0 ]; then
             gh release upload "$TAG" "${files[@]}" --clobber --repo "${{ github.repository }}"
           else
-            echo "No desktop files to attach."
+            echo "::error::No desktop installers were produced for $TAG"
+            exit 1
           fi

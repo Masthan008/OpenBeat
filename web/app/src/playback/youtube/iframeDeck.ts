@@ -165,6 +165,17 @@ function stopTicker() {
   }
 }
 
+function restoreAudioProperties(audio: HTMLAudioElement | null): void {
+  if (!audio) return;
+  for (const prop of ['currentTime', 'duration', 'paused', 'ended', 'playbackRate'] as const) {
+    try {
+      if (Object.prototype.hasOwnProperty.call(audio, prop)) {
+        delete (audio as unknown as Record<string, unknown>)[prop];
+      }
+    } catch {}
+  }
+}
+
 export const iframeDeck = {
   isActive(): boolean {
     return active;
@@ -174,6 +185,7 @@ export const iframeDeck = {
     active = val;
     if (!val) {
       stopTicker();
+      restoreAudioProperties(boundAudio);
       if (playerInstance) {
         try {
           playerInstance.pauseVideo();
@@ -432,6 +444,7 @@ export const iframeDeck = {
   stop(): void {
     active = false;
     stopTicker();
+    restoreAudioProperties(boundAudio);
     if (playerInstance) {
       try {
         playerInstance.stopVideo();

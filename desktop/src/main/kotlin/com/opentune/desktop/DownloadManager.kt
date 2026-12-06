@@ -30,7 +30,7 @@ object DownloadManager {
         get() {
             val userHome = System.getProperty("user.home")
             val music = File(userHome, "Music")
-            val target = File(if (music.isDirectory) music else File(userHome, ".opentune"), "OpenBlast")
+            val target = File(if (music.isDirectory) music else desktopDataDir(), "OpenBlast")
             if (!target.exists()) target.mkdirs()
             return target
         }

@@ -30,7 +30,7 @@
         android:ellipsize="marquee"
         android:maxWidth="220dp"
         android:singleLine="true"
-        android:text="♪ OpenBlast Lyrics"
+        android:text="OpenBlast Lyrics"
         android:textColor="#FFFFFFFF"
         android:textSize="13sp" />
 

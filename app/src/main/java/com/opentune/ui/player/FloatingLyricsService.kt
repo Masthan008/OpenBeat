@@ -1,9 +1,13 @@
 package com.opentune.ui.player
 
 import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
@@ -15,21 +19,30 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.opentune.R
+import com.opentune.data.lyrics.Lyrics
+import com.opentune.data.lyrics.LyricsRepository
+import com.opentune.data.lyrics.activeIndex
 import com.opentune.playback.PlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * A floating, draggable system overlay bubble displaying synchronized lyrics
+ * Foreground draggable overlay bubble displaying live synchronized lyrics
  * or current track info over other apps with quick play/pause controls.
  */
 class FloatingLyricsService : Service() {
@@ -37,15 +50,21 @@ class FloatingLyricsService : Service() {
     private var windowManager: WindowManager? = null
     private var floatView: View? = null
     private var params: WindowManager.LayoutParams? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var boundPlayer: Player? = null
+    private var loadedMediaId: String? = null
+    private var loadedLyrics: Lyrics? = null
+    private var lyricsJob: Job? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updatePlayPauseButton(isPlaying)
         }
 
-        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-            updateTrackInfo()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            fetchLyricsFor(mediaItem)
+            updateDisplay()
         }
     }
 
@@ -55,15 +74,17 @@ class FloatingLyricsService : Service() {
     override fun onCreate() {
         super.onCreate()
         active = true
+        _activeFlow.value = true
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             stopSelf()
             return
         }
 
+        promoteToForeground()
+
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val inflater = LayoutInflater.from(this)
-        floatView = inflater.inflate(R.layout.floating_lyrics_bubble, null)
+        floatView = LayoutInflater.from(this).inflate(R.layout.floating_lyrics_bubble, null)
 
         val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -87,17 +108,92 @@ class FloatingLyricsService : Service() {
         setupDragAndControls()
         windowManager?.addView(floatView, params)
 
-        PlaybackService.activePlayer?.addListener(playerListener)
-        updateTrackInfo()
-        updatePlayPauseButton(PlaybackService.activePlayer?.isPlaying == true)
+        scope.launch {
+            PlaybackService.activePlayerFlow.collectLatest { player ->
+                boundPlayer?.removeListener(playerListener)
+                boundPlayer = player
+                player?.addListener(playerListener)
+                fetchLyricsFor(player?.currentMediaItem)
+                updateDisplay()
+                updatePlayPauseButton(player?.isPlaying == true)
+            }
+        }
 
-        // Periodic updater for title/playback state
+        // Fast sync tick for smooth line transitions while playing
         scope.launch {
             while (isActive) {
-                delay(1000)
-                updateTrackInfo()
-                updatePlayPauseButton(PlaybackService.activePlayer?.isPlaying == true)
+                val player = boundPlayer ?: PlaybackService.activePlayer
+                updateDisplay(player)
+                updatePlayPauseButton(player?.isPlaying == true)
+                delay(if (player?.isPlaying == true) 250L else 800L)
             }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    private fun promoteToForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "Floating Lyrics", NotificationManager.IMPORTANCE_LOW).apply {
+                        description = "Keeps the floating lyrics overlay active over other apps"
+                        setShowBadge(false)
+                        setSound(null, null)
+                    }
+                )
+            }
+        }
+        val stopIntent = Intent(this, FloatingLyricsService::class.java).apply { action = ACTION_STOP }
+        val stopPending = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(com.opentune.core.R.drawable.ic_stat_opentune)
+            .setContentTitle("OpenBlast Floating Lyrics")
+            .setContentText("Showing synchronized lyrics over other apps")
+            .setOngoing(true)
+            .setSilent(true)
+            .addAction(0, "Close", stopPending)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun fetchLyricsFor(item: MediaItem?) {
+        val id = item?.mediaId?.takeIf { it.isNotBlank() }
+        if (id == null) {
+            loadedMediaId = null
+            loadedLyrics = null
+            lyricsJob?.cancel()
+            return
+        }
+        if (id == loadedMediaId) return
+        loadedMediaId = id
+        loadedLyrics = null
+        lyricsJob?.cancel()
+        val title = item.mediaMetadata.title?.toString().orEmpty()
+        val artist = item.mediaMetadata.artist?.toString().orEmpty()
+        val durationMs = (boundPlayer ?: PlaybackService.activePlayer)?.duration?.takeIf { it > 0L } ?: 0L
+        lyricsJob = scope.launch {
+            loadedLyrics = runCatching {
+                LyricsRepository.lyricsFor(id, title, artist, durationMs)
+            }.getOrNull()
+            updateDisplay()
         }
     }
 
@@ -130,9 +226,15 @@ class FloatingLyricsService : Service() {
         }
 
         root.findViewById<ImageButton>(R.id.floating_play_pause)?.setOnClickListener {
-            val player = PlaybackService.activePlayer ?: return@setOnClickListener
-            if (player.isPlaying) player.pause() else player.play()
-            updatePlayPauseButton(player.isPlaying)
+            val player = boundPlayer ?: PlaybackService.activePlayer ?: return@setOnClickListener
+            if (player.isPlaying) {
+                player.pause()
+                updatePlayPauseButton(false)
+            } else {
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
+                updatePlayPauseButton(true)
+            }
         }
 
         root.findViewById<ImageButton>(R.id.floating_close)?.setOnClickListener {
@@ -145,33 +247,54 @@ class FloatingLyricsService : Service() {
         btn.setImageResource(if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
     }
 
-    private fun updateTrackInfo() {
+    private fun updateDisplay(player: Player? = boundPlayer ?: PlaybackService.activePlayer) {
         val textView = floatView?.findViewById<TextView>(R.id.floating_lyrics_text) ?: return
-        val player = PlaybackService.activePlayer
         val item = player?.currentMediaItem
-        val title = item?.mediaMetadata?.title?.toString()
-        val artist = item?.mediaMetadata?.artist?.toString()
+        if (item != null && item.mediaId != loadedMediaId) fetchLyricsFor(item)
 
-        textView.text = when {
-            title != null && artist != null -> "♪ $title · $artist"
-            title != null -> "♪ $title"
-            else -> "♪ OpenBlast Lyrics"
+        val synced = loadedLyrics as? Lyrics.Synced
+        val lyricLine = if (synced != null && player != null) {
+            val lines = synced.lines.filter { it.text.isNotBlank() }
+            if (lines.isNotEmpty()) lines[lines.activeIndex(player.currentPosition).coerceAtLeast(0)].text else null
+        } else null
+
+        val title = item?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+        val artist = item?.mediaMetadata?.artist?.toString()?.takeIf { it.isNotBlank() }
+
+        val target = when {
+            !lyricLine.isNullOrBlank() -> lyricLine
+            title != null && artist != null -> "$title - $artist"
+            title != null -> title
+            else -> "OpenBlast Lyrics"
+        }
+        if (textView.text?.toString() != target) {
+            textView.text = target
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         active = false
-        PlaybackService.activePlayer?.removeListener(playerListener)
+        _activeFlow.value = false
+        boundPlayer?.removeListener(playerListener)
+        boundPlayer = null
+        lyricsJob?.cancel()
         scope.cancel()
-        floatView?.let { windowManager?.removeView(it) }
+        floatView?.let { runCatching { windowManager?.removeView(it) } }
         floatView = null
     }
 
     companion object {
+        private const val CHANNEL_ID = "openblast_floating_lyrics"
+        private const val NOTIFICATION_ID = 7_165
+        private const val ACTION_STOP = "com.opentune.STOP_FLOATING_LYRICS"
+
         @Volatile
         var active: Boolean = false
             private set
+
+        private val _activeFlow = MutableStateFlow(false)
+        val activeFlow: StateFlow<Boolean> = _activeFlow.asStateFlow()
 
         fun canDrawOverlays(context: Context): Boolean {
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -189,7 +312,12 @@ class FloatingLyricsService : Service() {
         }
 
         fun start(context: Context) {
-            context.startService(Intent(context, FloatingLyricsService::class.java))
+            val intent = Intent(context, FloatingLyricsService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
         }
 
         fun stop(context: Context) {

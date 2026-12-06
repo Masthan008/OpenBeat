@@ -2,6 +2,9 @@ package com.opentune.ui
 
 import com.opentune.ui.tv.tvMediaKeys
 import com.opentune.ui.tv.TvMediaAction
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Explore
@@ -540,7 +543,10 @@ fun AppRoot(vm: PlayerViewModel) {
         val t = dockTabs[i]
         when {
             // On the tab's root already: Home scrolls to the top and refreshes.
-            t == tab && route == t.route -> TabEvents.reselect(t.route)
+            t == tab && route == t.route -> {
+                com.opentune.ui.tv.TvFocus.fromRail = false
+                TabEvents.reselect(t.route)
+            }
             // A sub-page or Search opened from this tab: back to its root.
             t == tab -> { tabPages.remove(t); nav.popBackStack(t.route, inclusive = false) }
             else -> {
@@ -559,7 +565,10 @@ fun AppRoot(vm: PlayerViewModel) {
     // Tapped again on Search, the cursor goes straight into the search bar.
     val openSearch = {
         if (route != SEARCH_ROUTE) nav.navigate(SEARCH_ROUTE) { launchSingleTop = true }
-        else com.opentune.ui.search.SearchFocus.request()
+        else {
+            com.opentune.ui.tv.TvFocus.fromRail = false
+            com.opentune.ui.search.SearchFocus.request()
+        }
     }
     val openMood: (com.opentune.data.model.MoodGenre) -> Unit = { mood ->
         nav.navigate("mood/${Uri.encode(mood.browseId)}?params=${Uri.encode(mood.params.orEmpty())}&title=${Uri.encode(mood.title)}")
@@ -605,6 +614,23 @@ fun AppRoot(vm: PlayerViewModel) {
                 }
                 }
 
+    val tvLyrics by vm.lyrics.collectAsState()
+    val tvDurationMs by vm.durationMs.collectAsState()
+    var tvScreensaverVisible by remember { mutableStateOf(false) }
+    var tvActivityTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(television, isPlaying, song?.videoId, chromeUi.tvScreensaver, tvActivityTick) {
+        if (!television || !isPlaying || song == null || !chromeUi.tvScreensaver) {
+            tvScreensaverVisible = false
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(60_000L)
+        tvScreensaverVisible = true
+    }
+    val wakeTvScreensaver: () -> Unit = {
+        tvScreensaverVisible = false
+        tvActivityTick++
+    }
+
     CompositionLocalProvider(
         LocalHazeState provides haze,
         LocalSongMenu provides songMenu,
@@ -614,7 +640,12 @@ fun AppRoot(vm: PlayerViewModel) {
         LocalOverscrollFactory provides RubberBandOverscrollFactory,
     ) {
         com.opentune.ui.components.ConnectionBanner(
-            Modifier.fillMaxSize().tvMediaKeys(handleTvMedia).graphicsLayer {
+            Modifier.fillMaxSize()
+                .onPreviewKeyEvent {
+                    if (television && it.type == KeyEventType.KeyDown) { tvActivityTick++ }
+                    false
+                }
+                .tvMediaKeys(handleTvMedia).graphicsLayer {
                 if (dive < 1f) {
                     val s = 1.14f - 0.14f * (1f - (1f - dive) * (1f - dive))
                     scaleX = s
@@ -888,7 +919,10 @@ fun AppRoot(vm: PlayerViewModel) {
                     selected = if (route == SEARCH_ROUTE) null else dockTabs.indexOf(tab).takeIf { it >= 0 },
                     onSelect = selectTab, onSearch = openSearch,
                     onSettings = { nav.navigate("settings") { launchSingleTop = true } },
-                    onPlayer = if (song == null) null else ({ openPlayer(false) }),
+                    onPlayer = if (song == null) null else ({
+                        com.opentune.ui.tv.TvFocus.fromRail = false
+                        openPlayer(false)
+                    }),
                     modifier = Modifier.align(Alignment.CenterStart),
                 ) else NavRail(
                     tabs = chromeTabs,
@@ -961,12 +995,32 @@ fun AppRoot(vm: PlayerViewModel) {
             }
             if (television) {
                 if (sheetOpen && song != null) androidx.compose.ui.window.Dialog(
-                    onDismissRequest = { playerOpen = false },
+                    onDismissRequest = {
+                        com.opentune.ui.tv.TvFocus.fromRail = false
+                        playerOpen = false
+                    },
                     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                 ) {
                     // A separate focus window keeps D-pad movement inside the player and restores
                     // the launcher button when Back closes it. Playback remains in the same service.
-                    Box(Modifier.fillMaxSize().tvMediaKeys(handleTvMedia)) { playerSheet(true) }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .onPreviewKeyEvent {
+                                if (it.type == KeyEventType.KeyDown) { tvActivityTick++ }
+                                false
+                            }
+                            .tvMediaKeys(handleTvMedia),
+                    ) {
+                        playerSheet(true)
+                        com.opentune.ui.tv.TvAmbientScreensaver(
+                            visible = tvScreensaverVisible,
+                            song = song,
+                            lyrics = tvLyrics,
+                            positionMs = vm::positionMs,
+                            durationMs = tvDurationMs,
+                            onWake = wakeTvScreensaver,
+                        )
+                    }
                 }
             } else if (sheetMorph) {
                 // Out of the mini player as one card, and back into it.
@@ -997,6 +1051,16 @@ fun AppRoot(vm: PlayerViewModel) {
                 active = sheetOpen && song != null,
             ) {
                 com.opentune.ui.components.PillHost(chromeUi.reduceAnimation, Modifier.align(Alignment.TopCenter))
+            }
+            if (television && !(sheetOpen && song != null)) {
+                com.opentune.ui.tv.TvAmbientScreensaver(
+                    visible = tvScreensaverVisible,
+                    song = song,
+                    lyrics = tvLyrics,
+                    positionMs = vm::positionMs,
+                    durationMs = tvDurationMs,
+                    onWake = wakeTvScreensaver,
+                )
             }
         }
         if (opening) {

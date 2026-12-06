@@ -9,10 +9,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +65,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -75,6 +83,7 @@ import com.opentune.data.settings.EqGroup
 import com.opentune.data.settings.EqPreset
 import com.opentune.data.settings.EqualizerSettings
 import com.opentune.playback.dsp.DspParams
+import com.opentune.ui.components.FocusRing
 import com.opentune.ui.components.GroupCard
 import com.opentune.ui.components.GroupLabel
 import com.opentune.ui.components.NavRow
@@ -379,6 +388,7 @@ private fun Fader(value: Float, enabled: Boolean, onChange: (Float) -> Unit, mod
     val haptics = rememberHaptics()
     val current by rememberUpdatedState(onChange)
     val now by rememberUpdatedState(value)
+    val interaction = remember { MutableInteractionSource() }
     fun valueAt(y: Float, height: Float): Float {
         val v = ((0.5f - y / height) * 2 * MAX_DB).coerceIn(-MAX_DB, MAX_DB)
         // A small detent at flat.
@@ -386,6 +396,31 @@ private fun Fader(value: Float, enabled: Boolean, onChange: (Float) -> Unit, mod
     }
     Canvas(
         modifier
+            .indication(interaction, FocusRing(RoundedCornerShape(12.dp)))
+            .focusable(enabled, interactionSource = interaction)
+            .onPreviewKeyEvent { e ->
+                if (!enabled || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionUp -> {
+                        val next = (now + 0.5f).coerceIn(-MAX_DB, MAX_DB)
+                        if (next == 0f && now != 0f) haptics.tick()
+                        current(next)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        val next = (now - 0.5f).coerceIn(-MAX_DB, MAX_DB)
+                        if (next == 0f && now != 0f) haptics.tick()
+                        current(next)
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter -> {
+                        haptics.tick()
+                        current(0f)
+                        true
+                    }
+                    else -> false
+                }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onDoubleTap = { current(0f) }, onTap = { current(valueAt(it.y, size.height.toFloat())) })

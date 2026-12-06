@@ -68,6 +68,15 @@ class PairingReceiver : AutoCloseable {
     init {
         val address = NetworkInterface.getNetworkInterfaces().toList().asSequence()
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+            .sortedBy { iface ->
+                val name = iface.name.lowercase()
+                when {
+                    name.startsWith("eth") -> 0
+                    name.startsWith("wlan") || name.startsWith("wl") -> 1
+                    name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("wg") || name.startsWith("rmnet") -> 3
+                    else -> 2
+                }
+            }
             .flatMap { it.inetAddresses.toList().asSequence() }
             .firstOrNull { it is Inet4Address && PairingCrypto.privateHost(it.hostAddress.orEmpty()) }
             ?: error("Connect this device and your phone to the same Wi-Fi network.")

@@ -8,5 +8,5 @@ export const SITE_ORIGINS = [
   ...(process.env.OPENTUNE_STORE_BUILD === '1' ? [] : ['http://localhost:5173', 'http://localhost:4173', 'http://localhost:3000']),
 ];
 export function matchPatternsFor(origins: string[]): string[] {
-  return origins.map(o => (o === PRODUCTION_ORIGIN || o === 'https://justshivv.github.io') ? `${o}/*` : `${new URL(o).protocol}//${new URL(o).hostname}/*`);
+  return [...new Set(origins.map(o => (o === PRODUCTION_ORIGIN || o === 'https://justshivv.github.io') ? `${o}/*` : `${new URL(o).protocol}//${new URL(o).hostname}/*`))];
 }

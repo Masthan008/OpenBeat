@@ -30,7 +30,10 @@ export function validateData(value: unknown): ConfigData {
   for (const p of d.playlists) { text(p.title, 100); check(typeof p.browseId === 'string' && /^VL[A-Za-z0-9_-]{8,150}$/.test(p.browseId)); text(p.artwork, 2048, true); if (p.artwork) url(p.artwork); }
   if (d.sources !== null) { list(d.sources, 20); ids(d.sources); for (const s of d.sources) { text(s.name, 80); url(s.url); check(typeof s.enabled === 'boolean'); } }
   check(d.links && typeof d.links === 'object'); const links = d.links as Record<string, unknown>;
-  check(url(links.github).hostname === 'github.com' && ['discord.gg', 'discord.com'].includes(url(links.discord).hostname)); url(links.web); url(links.tv);
+  check(url(links.github).hostname === 'github.com');
+  if (links.discord !== '') check(['discord.gg', 'discord.com'].includes(url(links.discord).hostname));
+  else check(typeof links.discord === 'string');
+  url(links.web); url(links.tv);
   check(d.network && typeof d.network === 'object'); const n = d.network as Record<string, unknown>;
   check(Number.isInteger(n.timeoutMs) && Number(n.timeoutMs) >= 4000 && Number(n.timeoutMs) <= 20000 && Number.isInteger(n.retries) && Number(n.retries) >= 0 && Number(n.retries) <= 2 && typeof d.communityPrompts === 'boolean');
   return d as ConfigData;

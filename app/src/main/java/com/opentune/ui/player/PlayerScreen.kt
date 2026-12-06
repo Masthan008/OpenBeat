@@ -773,6 +773,7 @@ fun PlayerLayout(
                     onLyrics = { toggle(Pane.LYRICS) },
                     onQueue = { toggle(Pane.QUEUE) },
                     showLines = state.ui.lyricsPreview && pane != Pane.LYRICS,
+                    buffered = buffered,
                     side = when (pane) {
                         Pane.COVER -> null
                         Pane.LYRICS -> { ->

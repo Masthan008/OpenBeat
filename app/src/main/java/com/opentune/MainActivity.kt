@@ -90,11 +90,6 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         tv = com.opentune.ui.tv.Tv.isTv(this)
         if (tv) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !tv) {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
-            }
-        }
         // A TV's graphics are a phone's from years back driving a far bigger picture: live blur,
         // glass and moving covers made every press of the remote land late. Turned down the
         // first time the app opens on one, after which they're the viewer's to turn back on.

@@ -145,7 +145,7 @@ internal fun Sidebar(selected: Any?, folded: Boolean, onPick: (Any) -> Unit) {
         ) {
             // Where the app draws the window's title bar, the sidebar's head is it: the window's
             // buttons, and room to take hold of the window by.
-            if (DesktopWindow.drawsFrame) {
+            if (DesktopWindow.drawsFrame && !WindowsFrame.isWindows) {
                 Box(Modifier.fillMaxWidth().height(CAPTION_HEIGHT)) {
                     Box(Modifier.matchParentSize().windowDrag())
                     WindowButtons(Modifier.align(if (folded) Alignment.Center else Alignment.CenterStart).padding(start = if (folded) 0.dp else 10.dp))
@@ -483,7 +483,7 @@ private fun LyricsPreview(song: Song, colour: Color, onMore: () -> Unit) {
                     Column {
                         shown.forEachIndexed { i, line ->
                             Text(
-                                lyricDisplayText(line).ifBlank { "♪" },
+                                lyricDisplayText(line).ifBlank { "..." },
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = if (i == 0) 1f else 0.55f - i * 0.12f),
                                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 2.dp),

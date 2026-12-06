@@ -1,0 +1,11 @@
+- Recent songs offline: Settings → Downloads → Recent songs offline keeps the last 5, 10, or 20 listens, optionally while charging; manual downloads are preserved.
+- Listening history: Library → Listening history adds search, Today / 7 days / All time filters, replay of filtered listens, and tap-to-replay.
+- Song clips as tones: Song More menu → Set as ringtone or sound. Download if prompted, choose ringtone/notification/alarm, select Use a clip, set Start and End, preview, and Set clip. AAC clips and Android Modify system settings permission required.
+- Notification help: Settings → Notification delivery opens Android notification settings. Origin Island support depends on OEM firmware and settings.
+- Motion: History rows glide when filters change; ringtone clip controls expand and fade into view.
+- OLED-Safe Android TV Screensaver: Drifting ambient cover art, clock, and live synced lyrics after 60s of inactivity while playing
+- Android TV D-Pad Fixes: Fixed focus restoration when opening Player/Search from rail, stopped keyboard focus drops and history pollution during typing, and added D-pad control to all 15 Equalizer bands
+- Notification & OriginOS Polish: Keeps foreground controls during track buffering and uses BroadcastReceiver for clean swipe dismissal
+- Live Floating Lyrics Overlay: Upgraded to a foreground service displaying real-time synced lyrics over other apps
+- Playback & Downloads Hardening: Fixed idle queue jumps, bounded service memory maps, strict Wi-Fi-only downloads, and Android Auto artwork caching
+- Zero-Emoji Cleanup: Removed emojis across share cards, TV keyboard buttons, desktop, web, iOS, and changelogs

@@ -1,5 +1,7 @@
 package com.opentune.desktop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -14,17 +16,19 @@ import com.opentune.data.subsonic.Subsonic
 import java.io.File
 
 /** Where the desktop keeps what it saves: ~/.openblast (migrating from ~/.opentune if needed). */
-internal val appContext by lazy {
+internal fun desktopDataDir(): File {
     val home = File(System.getProperty("user.home"))
     val newDir = File(home, ".openblast")
     val oldDir = File(home, ".opentune")
     if (!newDir.exists() && oldDir.exists()) {
-        try {
-            oldDir.copyRecursively(newDir, overwrite = false)
-        } catch (_: Exception) {}
+        runCatching { oldDir.copyRecursively(newDir, overwrite = false) }
     }
     newDir.mkdirs()
-    android.content.Context(if (newDir.exists()) newDir else oldDir)
+    return if (newDir.exists()) newDir else oldDir
+}
+
+internal val appContext by lazy {
+    android.content.Context(desktopDataDir())
 }
 
 fun main(args: Array<String>) {
@@ -33,8 +37,9 @@ fun main(args: Array<String>) {
     AppSettings.init(appContext)
     Subsonic.init(appContext)
     com.opentune.data.config.RemoteConfig.init(appContext)
-    // What's playing: Last.fm scrobbles when turned on.
+    // What's playing: Last.fm scrobbles and Discord Rich Presence when turned on.
     LastFmDesktop.start()
+    DiscordPresence.start()
     // FFmpeg's natives unpack once on first use: done now, off the window's thread, so the first song doesn't wait.
     Thread({ Ffmpeg.available }, "ffmpeg-load").apply { isDaemon = true; start() }
     // Covers on the same HTTP client as everything else.
@@ -44,8 +49,18 @@ fun main(args: Array<String>) {
             .build()
     }
     application {
+        var trayInstalled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var windowVisible by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+        val exitAll: () -> Unit = {
+            trayInstalled = false
+            exitApplication()
+        }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = {
+                if (trayInstalled && Player.playing.value) windowVisible = false
+                else exitAll()
+            },
+            visible = windowVisible,
             title = "OpenBlast",
             icon = rememberLogo(Logo.APP),
             state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
@@ -57,7 +72,34 @@ fun main(args: Array<String>) {
             window.minimumSize = java.awt.Dimension(760, 520)
             DesktopWindow.style(window)
             DesktopWindow.window = window
-            DesktopWindow.close = ::exitApplication
+            DesktopWindow.close = {
+                if (trayInstalled && Player.playing.value) windowVisible = false
+                else exitAll()
+            }
+            androidx.compose.runtime.DisposableEffect(window) {
+                val dispatcher = java.awt.KeyEventDispatcher { e ->
+                    if (e.id != java.awt.event.KeyEvent.KEY_PRESSED) return@KeyEventDispatcher false
+                    when (e.keyCode) {
+                        179 /* VK_MEDIA_PLAY_PAUSE */ -> { Player.toggle(); true }
+                        176 /* VK_MEDIA_NEXT_TRACK */ -> { Player.next(); true }
+                        177 /* VK_MEDIA_PREVIOUS_TRACK */ -> { Player.previous(); true }
+                        178 /* VK_MEDIA_STOP */ -> { if (Player.playing.value) Player.toggle(); true }
+                        else -> false
+                    }
+                }
+                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(dispatcher)
+                val trayIcon = installDesktopTray(
+                    onShow = { windowVisible = true; window.toFront() },
+                    onExit = exitAll,
+                )
+                trayInstalled = trayIcon != null
+                onDispose {
+                    java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(dispatcher)
+                    if (trayIcon != null && java.awt.SystemTray.isSupported()) {
+                        runCatching { java.awt.SystemTray.getSystemTray().remove(trayIcon) }
+                    }
+                }
+            }
             if (WindowsFrame.drawn) androidx.compose.runtime.LaunchedEffect(Unit) {
                 // The handle exists once the window is on screen.
                 repeat(20) {
@@ -68,6 +110,35 @@ fun main(args: Array<String>) {
             DesktopApp()
         }
     }
+}
+
+private fun installDesktopTray(onShow: () -> Unit, onExit: () -> Unit): java.awt.TrayIcon? {
+    if (!java.awt.SystemTray.isSupported()) return null
+    return runCatching {
+        val tray = java.awt.SystemTray.getSystemTray()
+        val imgStream = Thread.currentThread().contextClassLoader?.getResourceAsStream("logo-app.png")
+            ?: Thread.currentThread().contextClassLoader?.getResourceAsStream("icon.png")
+        val image = imgStream?.use { javax.imageio.ImageIO.read(it) }
+            ?: java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB).apply {
+                createGraphics().apply {
+                    color = java.awt.Color(0xFF, 0x8A, 0x65)
+                    fillOval(1, 1, 14, 14)
+                    dispose()
+                }
+            }
+        val popup = java.awt.PopupMenu().apply {
+            add(java.awt.MenuItem("Open OpenBlast").apply { addActionListener { onShow() } })
+            add(java.awt.MenuItem("Play / Pause").apply { addActionListener { Player.toggle() } })
+            add(java.awt.MenuItem("Next Track").apply { addActionListener { Player.next() } })
+            addSeparator()
+            add(java.awt.MenuItem("Quit").apply { addActionListener { onExit() } })
+        }
+        java.awt.TrayIcon(image, "OpenBlast", popup).apply {
+            isImageAutoSize = true
+            addActionListener { onShow() }
+            tray.add(this)
+        }
+    }.getOrNull()
 }
 
 /**

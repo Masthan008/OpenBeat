@@ -31,7 +31,7 @@ jobs:
     if: >-
       ${{ !contains(github.event.head_commit.message, '[skip deploy]') &&
       (github.event_name != 'workflow_run' ||
-        (github.event.workflow_run.head_branch == 'main' &&
+        ((github.event.workflow_run.head_branch == 'main' || startsWith(github.event.workflow_run.head_branch, 'v')) &&
          github.event.workflow_run.conclusion == 'success' &&
          !contains(github.event.workflow_run.head_commit.message, '[skip deploy]'))) }}
     runs-on: ubuntu-latest
@@ -51,8 +51,9 @@ jobs:
       - name: Browser player and companion extensions
         working-directory: web
         env:
-          # OpenTune's own Discord application (a repository variable); see web/extension/lib/discord.ts.
+          # OpenBlast's own Discord application (a repository variable); see web/extension/lib/discord.ts.
           DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID || secrets.DISCORD_APP_ID }}
+          OPENTUNE_WEB_BASE: /OpenBeat/player/
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @opentune/extension icons
@@ -128,13 +129,10 @@ jobs:
       - name: Version dashboard assets
         run: python scripts/prepare-usage-assets.py
       - uses: actions/configure-pages@v5
-        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
-        continue-on-error: true
         with:
           path: site
       - id: deployment
-        continue-on-error: true
         uses: actions/deploy-pages@v4
 
       - name: Verify published dashboard assets

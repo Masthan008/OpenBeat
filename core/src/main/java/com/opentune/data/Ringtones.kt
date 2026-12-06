@@ -3,6 +3,9 @@ package com.opentune.data
 import android.content.ContentValues
 import android.content.Context
 import android.media.RingtoneManager
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -33,6 +36,12 @@ object Ringtones {
     /** Whether [song] has audio on the phone to make a ringtone from. */
     fun canUse(song: Song) = LocalMusic.isLocal(song.videoId) || Downloads.fileFor(song.videoId) != null
 
+    fun previewUri(context: Context, song: Song): Uri = if (LocalMusic.isLocal(song.videoId)) {
+        LocalMusic.contentUri(song.videoId)
+    } else {
+        Uri.fromFile(Downloads.fileFor(song.videoId) ?: error("Download this song first"))
+    }
+
     /** Android only lets an app change the default sounds once the user allows "Modify system settings". */
     fun allowed(context: Context) = Settings.System.canWrite(context)
 
@@ -51,9 +60,64 @@ object Ringtones {
         uri
     }
 
-    private fun publish(context: Context, song: Song, file: File, kind: Kind): Uri {
+    /** Creates an AAC clip from a local/downloaded song, publishes it, then selects it as the system sound. */
+    suspend fun setClip(context: Context, song: Song, kind: Kind, startMs: Long, endMs: Long): Uri = withContext(Dispatchers.IO) {
+        require(startMs >= 0 && endMs > startMs) { "Choose a valid clip range" }
+        val output = File(context.cacheDir, "ringtone-${song.videoId}-${System.nanoTime()}.m4a")
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        try {
+            val local = if (LocalMusic.isLocal(song.videoId)) LocalMusic.contentUri(song.videoId) else null
+            val download = if (local == null) Downloads.fileFor(song.videoId) ?: error("Download this song before making a ringtone clip") else null
+            if (local != null) extractor.setDataSource(context, local, null) else extractor.setDataSource(download!!.absolutePath)
+            val sourceTrack = (0 until extractor.trackCount).firstOrNull { index ->
+                extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: error("No audio track was found")
+            val format = extractor.getTrackFormat(sourceTrack)
+            require(format.getString(MediaFormat.KEY_MIME) == "audio/mp4a-latm") {
+                "Clip export currently supports AAC audio. You can still set the full song as a sound."
+            }
+            val outputFormat = format
+            extractor.selectTrack(sourceTrack)
+            extractor.seekTo(startMs * 1_000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val outputTrack = muxer.addTrack(outputFormat)
+            muxer.start()
+            muxerStarted = true
+            val info = android.media.MediaCodec.BufferInfo()
+            val buffer = java.nio.ByteBuffer.allocate(1024 * 1024)
+            var firstTimestamp = Long.MIN_VALUE
+            while (true) {
+                buffer.clear()
+                val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
+                val timestamp = extractor.sampleTime
+                if (timestamp >= endMs * 1_000) break
+                if (timestamp >= startMs * 1_000) {
+                    if (firstTimestamp == Long.MIN_VALUE) firstTimestamp = timestamp
+                    info.set(0, size, timestamp - firstTimestamp, extractor.sampleFlags)
+                    muxer.writeSampleData(outputTrack, buffer, info)
+                }
+                if (!extractor.advance()) break
+            }
+            muxer.stop()
+            muxerStarted = false
+            check(output.isFile && output.length() > 0) { "No audio was found in that clip range" }
+            publish(context, song, output, kind, clipSuffix = " (clip ${startMs / 1_000}-${endMs / 1_000}s)").also {
+                RingtoneManager.setActualDefaultRingtoneUri(context, kind.type, it)
+            }
+        } finally {
+            if (muxerStarted) runCatching { muxer?.stop() }
+            runCatching { muxer?.release() }
+            runCatching { extractor.release() }
+            output.delete()
+        }
+    }
+
+    private fun publish(context: Context, song: Song, file: File, kind: Kind, clipSuffix: String = ""): Uri {
         val ext = file.extension.ifEmpty { "m4a" }
-        val name = fileName(song, ext)
+        val name = fileName(song, ext, clipSuffix)
         val mime = if (ext == "m4a") "audio/mp4" else "audio/webm"
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -105,8 +169,8 @@ object Ringtones {
     }
 
     /** "Artist - Title.ext", with characters file systems refuse taken out. */
-    internal fun fileName(song: Song, ext: String): String {
+    internal fun fileName(song: Song, ext: String, suffix: String = ""): String {
         val base = listOf(song.artist, song.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { song.videoId }
-        return base.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").trim().take(120) + ".$ext"
+        return base.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").trim().take(110) + suffix + ".$ext"
     }
 }

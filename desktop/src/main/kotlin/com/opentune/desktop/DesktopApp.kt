@@ -193,6 +193,9 @@ private data class Page(val tab: Tab, val shelf: Shelf? = null, val opened: Any?
 fun DesktopApp(startPanel: SidePanel? = null) {
     val isMini by DesktopWindow.isMiniPlayer.collectAsState()
     val currentSong = Player.queue.collectAsState().value.getOrNull(Player.index.collectAsState().value)
+    androidx.compose.runtime.LaunchedEffect(isMini, currentSong) {
+        if (isMini && currentSong == null) DesktopWindow.toggleMiniPlayer()
+    }
     if (isMini && currentSong != null) {
         DesktopTheme(artworkSeed = rememberArtworkSeed(currentSong.thumbnailUrl)) {
             MiniPlayerView(currentSong)

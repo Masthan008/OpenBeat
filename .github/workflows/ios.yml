@@ -47,10 +47,10 @@ jobs:
             name=$(echo "${raw_tag#v}" | sed 's/-ios$//')
             tag="$raw_tag"
           else
-            name="1.0.7"
-            tag="v1.0.7-ios"
+            name="1.0.8"
+            tag="v1.0.8-ios"
           fi
-          code="7"
+          code="${GITHUB_RUN_NUMBER:-8}"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -71,10 +71,7 @@ jobs:
             exit 1
           fi
           echo "Found project: $proj"
-          scheme=$(xcodebuild -list -project "$proj" | awk '/Schemes:/{flag=1;next} flag && NF {print $1; exit}')
-          if [ -z "$scheme" ]; then
-            scheme="OpenTune"
-          fi
+          scheme="OpenTune"
           echo "Using scheme: $scheme"
           xcodebuild \
             -project "$proj" \
@@ -125,7 +122,7 @@ jobs:
         run: |
           tag="${{ steps.version.outputs.tag }}"
           title="OpenBlast v${{ steps.version.outputs.name }} (iOS Edition)"
-          notes="Unsigned iOS IPA build for SideStore, AltStore, TrollStore or Sideloadly, built from ${GITHUB_SHA::7}. In SideStore or AltStore, add the source https://openblast.vercel.app/ios/source.json to install OpenBlast and get its updates on iPhone and iPad."
+          notes="Unsigned iOS IPA build for SideStore, AltStore, TrollStore or Sideloadly, built from ${GITHUB_SHA::7}. In SideStore or AltStore, add the source https://openbeat-site.vercel.app/ios/source.json to install OpenBlast and get its updates on iPhone and iPad."
           if [ -f "docs/releases/${tag#v}.md" ]; then
             gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" "${{ steps.ipa.outputs.file }}" "${{ steps.ipa.outputs.alias }}" --target "$GITHUB_SHA" --title "$title" --notes-file "docs/releases/${tag#v}.md" --prerelease
             gh release upload "$tag" "${{ steps.ipa.outputs.file }}" "${{ steps.ipa.outputs.alias }}" --clobber
@@ -134,9 +131,17 @@ jobs:
             gh release upload "$tag" "${{ steps.ipa.outputs.file }}" "${{ steps.ipa.outputs.alias }}" --clobber
           fi
           # Also maintain the rolling 'ios' tag for permanent mirror compatibility
-          if gh release view ios > /dev/null 2>&1; then
-            gh release edit ios --title "$title" --notes "$notes" --prerelease
+          if [ -f "docs/releases/${tag#v}.md" ]; then
+            if gh release view ios > /dev/null 2>&1; then
+              gh release edit ios --title "$title" --notes-file "docs/releases/${tag#v}.md" --prerelease
+            else
+              gh release create ios --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file "docs/releases/${tag#v}.md"
+            fi
           else
-            gh release create ios --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+            if gh release view ios > /dev/null 2>&1; then
+              gh release edit ios --title "$title" --notes "$notes" --prerelease
+            else
+              gh release create ios --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+            fi
           fi
           gh release upload ios "${{ steps.ipa.outputs.alias }}" --clobber

@@ -151,7 +151,9 @@ struct SongMenu: View {
             }
             if let openRoute, let artistId = song.artistId { Button { openRoute(.artist(browseId: artistId)) } label: { Label("Go to artist", systemImage: "person") } }
             if let openRoute, let albumId = song.albumId { Button { openRoute(.collection(browseId: albumId, title: song.albumName)) } label: { Label("Go to album", systemImage: "square.stack") } }
-            ShareLink(item: URL(string: "https://music.youtube.com/watch?v=\(song.videoId)")!) { Label("Share", systemImage: "square.and.arrow.up") }
+            if let watchUrl = URL(string: "https://music.youtube.com/watch?v=\(song.videoId)") {
+                ShareLink(item: watchUrl) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
         } label: {
             Image(systemName: "ellipsis").frame(width: 36, height: 36).contentShape(Rectangle())
         }
@@ -325,7 +327,7 @@ extension EnvironmentValues {
 
 /** A tab's navigation stack, with album, playlist and artist pages wired in. */
 struct RoutedStack<Content: View>: View {
-    @State private var path = NavigationPath()
+    @Binding var path: NavigationPath
     @ViewBuilder var content: () -> Content
 
     var body: some View {

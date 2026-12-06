@@ -50,7 +50,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
@@ -160,9 +163,13 @@ fun SearchScreen(
     val searching = explore == null || focused || sourcesFocused || query.isNotEmpty()
     val tv = com.opentune.ui.tv.LocalIsTv.current
 
-    fun submit(q: String) {
-        focus.clearFocus()
-        if (source == SearchSource.YOUTUBE) vm.submit(q) else { vm.onQueryChange(q); vm.remember(q) }
+    fun submit(q: String, clearFocus: Boolean = true, recordHistory: Boolean = true) {
+        if (clearFocus) focus.clearFocus()
+        if (source == SearchSource.YOUTUBE) vm.submit(q, recordHistory = recordHistory)
+        else {
+            vm.onQueryChange(q)
+            if (recordHistory) vm.remember(q)
+        }
     }
 
     // An add-on's track plays as the same song from YouTube Music, started on the add-on's stream.
@@ -262,7 +269,7 @@ fun SearchScreen(
         // Where to look, while the bar is in use.
         // They stay while focused themselves: moving down to them takes the focus off the bar.
         androidx.compose.animation.AnimatedVisibility(
-            focused || sourcesFocused,
+            focused || sourcesFocused || tv,
             enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 1f, stiffness = 600f)),
             exit = androidx.compose.animation.fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(spring(dampingRatio = 1f, stiffness = 600f)),
         ) {
@@ -283,21 +290,22 @@ fun SearchScreen(
                     onKey = { key ->
                         val next = query + key
                         vm.onQueryChange(next)
-                        if (next.length >= 2) submit(next)
+                        if (next.length >= 2) submit(next, clearFocus = false, recordHistory = false)
                     },
                     onSpace = {
                         val next = "$query "
                         vm.onQueryChange(next)
-                        if (next.trim().length >= 2) submit(next.trim())
+                        if (next.trim().length >= 2) submit(next.trim(), clearFocus = false, recordHistory = false)
                     },
                     onDelete = {
                         if (query.isNotEmpty()) {
                             val next = query.dropLast(1)
                             vm.onQueryChange(next)
-                            if (next.trim().length >= 2) submit(next.trim())
+                            if (next.trim().length >= 2) submit(next.trim(), clearFocus = false, recordHistory = false)
                         }
                     },
                     onClear = { vm.onQueryChange("") },
+                    onSubmit = { if (query.isNotBlank()) submit(query, clearFocus = true, recordHistory = true) },
                     onVoiceSearch = launchVoiceSearch,
                     modifier = Modifier.width(340.dp).fillMaxHeight()
                 )
@@ -862,6 +870,7 @@ private fun TvKeyboardPanel(
     onSpace: () -> Unit,
     onDelete: () -> Unit,
     onClear: () -> Unit,
+    onSubmit: () -> Unit,
     onVoiceSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -882,6 +891,7 @@ private fun TvKeyboardPanel(
     ) {
         // Voice Search Button
         val micShape = RoundedCornerShape(10.dp)
+        val micInteraction = remember { MutableInteractionSource() }
         var micFocused by remember { mutableStateOf(false) }
         Button(
             onClick = onVoiceSearch,
@@ -890,11 +900,12 @@ private fun TvKeyboardPanel(
                 containerColor = if (micFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = if (micFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
             ),
+            interactionSource = micInteraction,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
                 .onFocusChanged { micFocused = it.isFocused }
-                .indication(remember { MutableInteractionSource() }, com.opentune.ui.components.FocusRing(micShape))
+                .indication(micInteraction, com.opentune.ui.components.FocusRing(micShape))
         ) {
             Icon(Icons.Rounded.Mic, null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -909,6 +920,7 @@ private fun TvKeyboardPanel(
             ) {
                 rowKeys.forEach { key ->
                     val keyShape = RoundedCornerShape(8.dp)
+                    val keyInteraction = remember { MutableInteractionSource() }
                     var keyFocused by remember { mutableStateOf(false) }
                     Surface(
                         onClick = { onKey(key) },
@@ -917,16 +929,11 @@ private fun TvKeyboardPanel(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .onFocusChanged { keyFocused = it.isFocused },
-                        interactionSource = remember { MutableInteractionSource() }
+                            .onFocusChanged { keyFocused = it.isFocused }
+                            .indication(keyInteraction, com.opentune.ui.components.FocusRing(keyShape)),
+                        interactionSource = keyInteraction
                     ) {
-                        Box(
-                            Modifier.fillMaxSize().then(
-                                if (keyFocused) Modifier.indication(remember { MutableInteractionSource() }, com.opentune.ui.components.FocusRing(keyShape))
-                                else Modifier
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 key,
                                 style = MaterialTheme.typography.titleMedium,
@@ -939,80 +946,97 @@ private fun TvKeyboardPanel(
             }
         }
 
-        // Action Keys: Space, Delete, Clear
+        // Action Keys: Space, Delete, Clear, Search
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Space key
             val spaceShape = RoundedCornerShape(8.dp)
+            val spaceInteraction = remember { MutableInteractionSource() }
             var spaceFocused by remember { mutableStateOf(false) }
             Surface(
                 onClick = onSpace,
                 shape = spaceShape,
                 color = if (spaceFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
-                    .weight(2f)
+                    .weight(1.6f)
                     .height(40.dp)
-                    .onFocusChanged { spaceFocused = it.isFocused },
-                interactionSource = remember { MutableInteractionSource() }
+                    .onFocusChanged { spaceFocused = it.isFocused }
+                    .indication(spaceInteraction, com.opentune.ui.components.FocusRing(spaceShape)),
+                interactionSource = spaceInteraction
             ) {
-                Box(
-                    Modifier.fillMaxSize().then(
-                        if (spaceFocused) Modifier.indication(remember { MutableInteractionSource() }, com.opentune.ui.components.FocusRing(spaceShape))
-                        else Modifier
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("␣ Space", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SpaceBar, contentDescription = "Space", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Space", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
 
             // Delete key
             val delShape = RoundedCornerShape(8.dp)
+            val delInteraction = remember { MutableInteractionSource() }
             var delFocused by remember { mutableStateOf(false) }
             Surface(
                 onClick = onDelete,
                 shape = delShape,
                 color = if (delFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
-                    .weight(1.5f)
+                    .weight(1.4f)
                     .height(40.dp)
-                    .onFocusChanged { delFocused = it.isFocused },
-                interactionSource = remember { MutableInteractionSource() }
+                    .onFocusChanged { delFocused = it.isFocused }
+                    .indication(delInteraction, com.opentune.ui.components.FocusRing(delShape)),
+                interactionSource = delInteraction
             ) {
-                Box(
-                    Modifier.fillMaxSize().then(
-                        if (delFocused) Modifier.indication(remember { MutableInteractionSource() }, com.opentune.ui.components.FocusRing(delShape))
-                        else Modifier
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("⌫ Delete", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Del", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
 
             // Clear key
             val clearShape = RoundedCornerShape(8.dp)
+            val clearInteraction = remember { MutableInteractionSource() }
             var clearFocused by remember { mutableStateOf(false) }
             Surface(
                 onClick = onClear,
                 shape = clearShape,
                 color = if (clearFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.9f)
                     .height(40.dp)
-                    .onFocusChanged { clearFocused = it.isFocused },
-                interactionSource = remember { MutableInteractionSource() }
+                    .onFocusChanged { clearFocused = it.isFocused }
+                    .indication(clearInteraction, com.opentune.ui.components.FocusRing(clearShape)),
+                interactionSource = clearInteraction
             ) {
-                Box(
-                    Modifier.fillMaxSize().then(
-                        if (clearFocused) Modifier.indication(remember { MutableInteractionSource() }, com.opentune.ui.components.FocusRing(clearShape))
-                        else Modifier
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("✕", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            // Search commit key
+            val submitShape = RoundedCornerShape(8.dp)
+            val submitInteraction = remember { MutableInteractionSource() }
+            var submitFocused by remember { mutableStateOf(false) }
+            Surface(
+                onClick = onSubmit,
+                shape = submitShape,
+                color = if (submitFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier
+                    .weight(1.1f)
+                    .height(40.dp)
+                    .onFocusChanged { submitFocused = it.isFocused }
+                    .indication(submitInteraction, com.opentune.ui.components.FocusRing(submitShape)),
+                interactionSource = submitInteraction
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = if (submitFocused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

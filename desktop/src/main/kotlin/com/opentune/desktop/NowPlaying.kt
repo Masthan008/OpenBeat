@@ -484,7 +484,7 @@ private fun FootRow(showLyrics: Boolean, onLyrics: (() -> Unit)?) {
             }
         }
         Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(20.dp))
-        var level by remember { mutableFloatStateOf(volume.toFloat()) }
+        var level by remember(volume) { mutableFloatStateOf(volume.toFloat()) }
         LineBar(level, { level = it; Player.setVolume(it.toDouble()) }, MaterialTheme.colorScheme.onSurface, faint, Modifier.weight(1f).padding(horizontal = 10.dp))
         Box {
             IconButton(onClick = { timing = true }) {

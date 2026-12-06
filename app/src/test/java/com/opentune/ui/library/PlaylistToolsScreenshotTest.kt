@@ -23,6 +23,7 @@ import com.opentune.data.settings.ThemeSettings
 import com.opentune.ui.browse.SongActions
 import com.opentune.ui.theme.OpenTuneTheme
 import java.io.File
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +55,12 @@ class PlaylistToolsScreenshotTest {
         id = LibraryStore.createPlaylist("Late nights")
         LibraryStore.addAllToPlaylist(id, songs.take(2))
         songs.forEach { History.record(it, 200_000) }
+    }
+
+    @After fun tearDown() {
+        LibraryStore.playlists.value
+            .filter { it.name == "Late nights" || it.spotifyId != null }
+            .forEach { LibraryStore.deletePlaylist(it.id) }
     }
 
     @Test fun page() = shoot("playlist/page") { LocalPlaylistScreen(id, PaddingValues(), SongActions(null, false, { _, _, _, _ -> }, {}, {}), onBack = {}) }

@@ -41,6 +41,7 @@ function allowed(sender: Browser.runtime.MessageSender): boolean {
   if (origin === OWN_ORIGIN && sender.id === browser.runtime.id) return true;
   if (!origin || !ALLOWED_ORIGINS.has(origin) || !sender.url) return false;
   const url = new URL(sender.url);
+  if (origin === 'https://masthan008.github.io') return url.pathname.startsWith('/OpenBeat/player/');
   return origin !== 'https://justshivv.github.io' || url.pathname.startsWith('/Opentune/player/');
 }
 

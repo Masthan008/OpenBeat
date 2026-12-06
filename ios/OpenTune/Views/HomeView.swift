@@ -95,7 +95,8 @@ struct HomeView: View {
 
     private func loadMore() async {
         guard let token = continuation, !loading else { return }
-        continuation = nil
+        loading = true
+        defer { loading = false }
         if let page = try? await MusicRepository.moreHome(token) {
             shelves += page.shelves.filter { s in !shelves.contains { $0.title == s.title } }
             continuation = page.continuation

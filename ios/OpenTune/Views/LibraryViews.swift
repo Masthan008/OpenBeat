@@ -157,7 +157,26 @@ struct LibraryView: View {
                     .font(.caption).foregroundStyle(Theme.subtle).listRowBackground(Color.clear)
             }
             if !library.downloading.isEmpty {
-                Text("Downloading \(library.downloading.count)…").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).listRowBackground(Color.clear)
+                let activeIds = library.downloading.keys.sorted()
+                Section("In progress") {
+                    ForEach(activeIds, id: \.self) { vid in
+                        let fraction = library.downloading[vid] ?? 0
+                        let item = library.downloadingSongs[vid]
+                        HStack(spacing: 12) {
+                            Artwork(url: item?.thumbnailUrl).frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item?.title ?? vid).font(.subheadline.weight(.medium)).lineLimit(1)
+                                ProgressView(value: fraction).tint(Theme.accent)
+                            }
+                            Button { library.cancelDownload(vid) } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.subtle)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Cancel download")
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                }
             }
             ForEach(Array(songs.enumerated()), id: \.element.videoId) { i, song in
                 SongRow(song: song) { player.play(songs, from: i) }

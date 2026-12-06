@@ -45,8 +45,9 @@ public enum LrcParser {
             .flatMap { Int64(ns.substring(with: $0.range(at: 1))) } ?? 0
         var raw: [(Int64, String)] = []
         for line in lrc.components(separatedBy: .newlines) {
-            let l = line as NSString
-            let tags = lineTag.matches(in: line, range: NSRange(location: 0, length: l.length))
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let l = trimmed as NSString
+            let tags = lineTag.matches(in: trimmed, range: NSRange(location: 0, length: l.length))
             guard let first = tags.first, first.range.location == 0, let last = tags.last else { continue }
             let text = l.substring(from: last.range.location + last.range.length)
             for t in tags { raw.append((max(0, ms(t, in: l) - offset), text)) }
@@ -130,7 +131,7 @@ public enum TrackNameCleaner {
  */
 public enum Lrclib {
     static let base = "https://lrclib.net/api"
-    static let userAgent = "OpenTune iOS (https://github.com/justshivv/Opentune)"
+    static let userAgent = "OpenBlast iOS (https://github.com/Masthan008/OpenBeat)"
     static let toleranceS = 8.0
     static let closeS = 2.0
 

@@ -25,14 +25,19 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -153,7 +158,18 @@ private fun NowPlaying(player: WatchPlayer, onQueue: () -> Unit) {
     val playing by player.isPlaying.collectAsState()
     val buffering by player.isBuffering.collectAsState()
     val hasNext by player.hasNext.collectAsState()
+    val error by player.error.collectAsState()
+    val durationMs by player.durationMs.collectAsState()
+    val shuffle by player.shuffleEnabled.collectAsState()
+    val repeatMode by player.repeatMode.collectAsState()
     val liked by LibraryStore.liked.collectAsState()
+    var positionMs by remember { mutableLongStateOf(player.currentPositionMs()) }
+    LaunchedEffect(song?.videoId, playing) {
+        while (true) {
+            positionMs = player.currentPositionMs()
+            kotlinx.coroutines.delay(if (playing) 500L else 1_200L)
+        }
+    }
     val context = LocalContext.current
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     val crown = remember { FocusRequester() }
@@ -189,21 +205,56 @@ private fun NowPlaying(player: WatchPlayer, onQueue: () -> Unit) {
                 song?.artist?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (error != null) {
+                    Text(
+                        error.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     IconButton(onClick = player::skipPrevious) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
-                    FilledIconButton(onClick = player::togglePlayPause, modifier = Modifier.size(56.dp)) {
-                        if (buffering) CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                        else Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(60.dp)) {
+                        if (durationMs > 0L) {
+                            val progress = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                            CircularProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxSize(),
+                                strokeWidth = 3.dp,
+                            )
+                        }
+                        FilledIconButton(onClick = player::togglePlayPause, modifier = Modifier.size(52.dp)) {
+                            if (buffering) CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                            else Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play")
+                        }
                     }
                     IconButton(onClick = player::skipNext, enabled = hasNext) { Icon(Icons.Rounded.SkipNext, "Next") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(onClick = player::toggleShuffle) {
+                        Icon(
+                            Icons.Rounded.Shuffle,
+                            "Shuffle",
+                            tint = if (shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     IconButton(onClick = { context.startActivity(WatchVolume.headphonesIntent()) }) { Icon(Icons.Rounded.Headphones, "Headphones") }
                     song?.let { s ->
                         val isLiked = liked.any { it.videoId == s.videoId }
                         IconButton(onClick = { LibraryStore.setLiked(s, !isLiked) }) {
                             Icon(if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (isLiked) "Unlike" else "Like")
                         }
+                    }
+                    IconButton(onClick = player::cycleRepeat) {
+                        Icon(
+                            if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                            "Repeat",
+                            tint = if (repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(onClick = onQueue) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Up next") }
                 }

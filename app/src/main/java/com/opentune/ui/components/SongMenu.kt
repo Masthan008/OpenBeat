@@ -250,9 +250,9 @@ fun SongMenuSheet(
                 top?.invoke(this, close)
                 tools?.invoke(this, close)
             }
-            if (download?.state == DownloadState.DONE || (local && Ringtones.canUse(song))) {
-                MenuRow(Icons.Rounded.NotificationsActive, "Set as ringtone") { ringtone = true }
-            }
+            // Keep this discoverable for streamed songs too. The dialog offers a
+            // download action when Android needs a local copy to make a system tone.
+            MenuRow(Icons.Rounded.NotificationsActive, "Set as ringtone or sound") { ringtone = true }
             if (actions != null) MenuRow(Icons.Rounded.ThumbDownOffAlt, "Not for me (dislike)") { close(); actions.dislike(song) }
             // Only suggestions are affected: the song still plays when picked, and stays in playlists.
             if (actions != null && !com.opentune.data.radio.Radio.isRadio(song.videoId)) {

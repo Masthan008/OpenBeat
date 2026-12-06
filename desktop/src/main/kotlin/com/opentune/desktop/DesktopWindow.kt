@@ -232,6 +232,7 @@ internal fun WindowsCaptionControls(modifier: Modifier = Modifier) {
         }
 
         // Maximize / Restore Button
+        val restoreBg = MaterialTheme.colorScheme.surface
         CaptionButton(
             label = if (isMaximized) "Restore" else "Maximize",
             onClick = DesktopWindow::toggleMaximize,
@@ -245,7 +246,7 @@ internal fun WindowsCaptionControls(modifier: Modifier = Modifier) {
                 val size = 7.5.dp.toPx()
                 val off = 2.dp.toPx()
                 drawRect(ink, Offset(center.x - size / 2 + off, center.y - size / 2 - off), Size(size, size), style = Stroke(stroke))
-                drawRect(Color(0xFF101216), Offset(center.x - size / 2 - off, center.y - size / 2 + off), Size(size, size))
+                drawRect(restoreBg, Offset(center.x - size / 2 - off, center.y - size / 2 + off), Size(size, size))
                 drawRect(ink, Offset(center.x - size / 2 - off, center.y - size / 2 + off), Size(size, size), style = Stroke(stroke))
             }
         }

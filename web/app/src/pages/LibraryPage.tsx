@@ -7,7 +7,7 @@ import { TrackList } from '@/components/music/TrackList';
 import { isLibrarySection, LIBRARY_SECTIONS } from '@/data/music/library';
 import { useLibrary, useSignedIn, useYouTubeReady } from '@/data/music/queries';
 import { useYtAuth } from '@/extension/useYtAuth';
-import { getOfflineTracks, type OfflineTrackRecord } from '@/playback/download';
+import { deleteOfflineTrack, getOfflineTracks, type OfflineTrackRecord } from '@/playback/download';
 import type { Track } from '@/data/music/types';
 import { PlainSkeleton } from '@/skeletons/PageSkeletons';
 import { seeAllGrid, seeAllTracks } from './pageStyles';
@@ -51,6 +51,15 @@ function DownloadedLibrary() {
         <>
           <div className="mx-(--body-gutter) mb-4 flex items-center justify-between text-xs text-secondary">
             <span>{tracks.length} song{tracks.length === 1 ? '' : 's'} saved offline</span>
+            <button
+              className="text-red-400 hover:underline"
+              onClick={async () => {
+                await Promise.all(tracks.map((t) => deleteOfflineTrack(t.videoId)));
+                setTracks([]);
+              }}
+            >
+              Clear offline storage
+            </button>
           </div>
           <TrackList tracks={musicTracks} variant="playlist" source={context.source} />
         </>

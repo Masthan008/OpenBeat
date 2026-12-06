@@ -16,6 +16,10 @@ on:
     tags: ["v*"]
     branches: [main]
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -78,7 +82,8 @@ jobs:
             echo "Using canonical repository release keystore."
             echo "OPENTUNE_KEYSTORE=$GITHUB_WORKSPACE/keystore/release.keystore" >> "$GITHUB_ENV"
           else
-            echo "No custom release keystore secret configured. Using fallback signing."
+            echo "::error::No release keystore secret or canonical keystore found. Refusing to publish debug-signed APKs."
+            exit 1
           fi
 
       - name: Build
@@ -92,7 +97,7 @@ jobs:
           OPENTUNE_KEY_PASSWORD: ${{ secrets.OPENTUNE_KEY_PASSWORD || 'android' }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          ./gradlew --no-daemon testDebugUnitTest :app:assembleRelease :wear:assembleRelease
 
       - name: Verify official APK signing identity and version
         if: steps.version.outputs.skip != 'true'
@@ -101,7 +106,9 @@ jobs:
         run: |
           set -euo pipefail
           base_version=$(echo "${TAG#v}" | sed -e 's/-android-tv$//' -e 's/-tv$//')
-          for apk in app/build/outputs/apk/release/*.apk; do
+          for apk in app/build/outputs/apk/release/*.apk wear/build/outputs/apk/release/*.apk; do
+            [ -f "$apk" ] || continue
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p' > "$RUNNER_TEMP/apk-version.txt"
             grep -F "versionName='$base_version'" "$RUNNER_TEMP/apk-version.txt"
           done
@@ -115,6 +122,11 @@ jobs:
           for f in app/build/outputs/apk/release/*.apk; do
             abi=$(basename "$f" .apk | sed -e 's/^app-//' -e 's/-release$//')
             cp "$f" "dist/OpenBlast-${TAG}-${abi}.apk"
+          done
+          for f in wear/build/outputs/apk/release/*.apk; do
+            [ -f "$f" ] || continue
+            abi=$(basename "$f" .apk | sed -e 's/^wear-//' -e 's/-release$//')
+            cp "$f" "dist/OpenBlast-${TAG}-wear-${abi}.apk"
           done
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 

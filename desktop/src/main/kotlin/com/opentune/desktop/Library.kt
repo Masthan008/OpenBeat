@@ -43,7 +43,7 @@ object Library {
     /** How many recent songs the pages list; the history itself keeps every play. */
     private const val RECENT = 50
     private val json = Json { ignoreUnknownKeys = true }
-    private var legacy = File(System.getProperty("user.home"), ".opentune/desktop.json")
+    private var legacy = File(desktopDataDir(), "desktop.json")
     private var db: Connection = open(legacy)
 
     private val _liked = MutableStateFlow<List<Song>>(emptyList())

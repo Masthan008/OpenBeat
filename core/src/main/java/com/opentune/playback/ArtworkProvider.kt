@@ -50,7 +50,10 @@ class ArtworkProvider : ContentProvider() {
         val context = context ?: return null
         val dir = File(context.cacheDir, "car-art").apply { mkdirs() }
         val file = File(dir, sha1(url))
-        if (file.length() > 0) return file
+        if (file.length() > 0) {
+            file.setLastModified(System.currentTimeMillis())
+            return file
+        }
         return runCatching {
             Http.client.newCall(Request.Builder().url(url).build()).execute().use { response ->
                 val body = response.body
@@ -59,8 +62,25 @@ class ArtworkProvider : ContentProvider() {
                 tmp.outputStream().use { body.byteStream().copyTo(it) }
                 tmp.renameTo(file)
             }
+            pruneCache(dir)
             file.takeIf { it.length() > 0 }
         }.onFailure { Log.w(TAG, "artwork fetch failed", it) }.getOrNull()
+    }
+
+    private fun pruneCache(dir: File) {
+        val files = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_CACHE_BYTES && files.size <= MAX_CACHE_FILES) return
+        val oldestFirst = files.sortedBy { it.lastModified() }
+        var remaining = files.size
+        for (candidate in oldestFirst) {
+            if (total <= MAX_CACHE_BYTES && remaining <= MAX_CACHE_FILES) break
+            val len = candidate.length()
+            if (candidate.delete()) {
+                total -= len
+                remaining--
+            }
+        }
     }
 
     private fun sha1(text: String): String =
@@ -73,6 +93,18 @@ class ArtworkProvider : ContentProvider() {
 
     private companion object {
         const val TAG = "ArtworkProvider"
-        val ALLOWED_HOSTS = listOf("googleusercontent.com", "ytimg.com", "ggpht.com")
+        const val MAX_CACHE_BYTES = 48L * 1024 * 1024
+        const val MAX_CACHE_FILES = 250
+        val ALLOWED_HOSTS = listOf(
+            "googleusercontent.com",
+            "ytimg.com",
+            "ggpht.com",
+            "mzstatic.com",
+            "dzcdn.net",
+            "coverartarchive.org",
+            "archive.org",
+            "scdn.co",
+            "spotifycdn.com",
+        )
     }
 }

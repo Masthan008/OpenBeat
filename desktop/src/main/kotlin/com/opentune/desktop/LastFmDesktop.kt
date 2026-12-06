@@ -61,7 +61,7 @@ object LastFmDesktop {
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sending = Mutex()
-    private var file = File(System.getProperty("user.home"), ".opentune/lastfm.json")
+    private var file = File(desktopDataDir(), "lastfm.json")
 
     private val _state = MutableStateFlow(load())
     val state: StateFlow<State> = _state.asStateFlow()

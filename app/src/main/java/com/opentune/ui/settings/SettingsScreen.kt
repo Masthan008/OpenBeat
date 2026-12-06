@@ -1,6 +1,7 @@
 package com.opentune.ui.settings
 
 import android.content.Context
+import com.opentune.ui.components.FocusRing
 import com.opentune.ui.components.launchSafely
 import android.content.Intent
 import android.media.AudioManager
@@ -18,6 +19,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -426,6 +430,7 @@ private fun settingsSections(
     onOpenSpotify: () -> Unit,
     onOpenDevices: () -> Unit,
 ): List<Section> {
+    val tv = com.opentune.ui.tv.LocalIsTv.current
     val signedIn by AccountStore.signedIn.collectAsState()
     val account by AccountStore.account.collectAsState()
     val accounts by AccountStore.accounts.collectAsState()
@@ -1031,10 +1036,13 @@ private fun settingsSections(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SEED_COLORS.forEach { argb ->
                                 val selected = theme.seedColor == argb
+                                val swatchInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     Modifier.size(38.dp).clip(CircleShape).background(Color(argb))
                                         .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        .clickable { AppSettings.updateTheme { it.copy(seedColor = argb) } },
+                                        .clickable(interactionSource = swatchInteraction, indication = FocusRing(CircleShape)) {
+                                            AppSettings.updateTheme { it.copy(seedColor = argb) }
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
                             }
@@ -1279,7 +1287,7 @@ private fun settingsSections(
         ),
         Section(
             "Lyrics",
-            listOf(
+            listOfNotNull(
                 Entry("Synced lyrics", "karaoke words") {
                     ToggleRow("Synced lyrics", ui.syncedLyrics, { v -> AppSettings.updateUi { it.copy(syncedLyrics = v) } }, summary = "Lights up the words as they're sung", icon = Icons.Rounded.Lyrics)
                 },
@@ -1323,7 +1331,8 @@ private fun settingsSections(
                         icon = Icons.Rounded.TextFields,
                     )
                 },
-                Entry("Floating lyrics bubble", "overlay pip floating lyrics multitask") {
+                if (!tv) Entry("Floating lyrics bubble", "overlay pip floating lyrics multitask") {
+                    val bubbleActive by com.opentune.ui.player.FloatingLyricsService.activeFlow.collectAsState()
                     NavRow(
                         "Floating lyrics bubble",
                         {
@@ -1333,10 +1342,10 @@ private fun settingsSections(
                                 com.opentune.ui.player.FloatingLyricsService.toggle(context)
                             }
                         },
-                        summary = if (com.opentune.ui.player.FloatingLyricsService.active) "Active (tap to turn off)" else "Float synchronized lyrics and controls over other apps",
+                        summary = if (bubbleActive) "Active (tap to turn off)" else "Float synchronized lyrics and controls over other apps",
                         icon = Icons.Rounded.Lyrics,
                     )
-                },
+                } else null,
             ),
         ),
         Section(
@@ -1356,6 +1365,21 @@ private fun settingsSections(
                 },
                 Entry("Followed artists", "follow artists unfollow") {
                     NavRow("Followed artists", { followedDialog = true }, summary = if (followedArtists.isEmpty()) "Follow from an artist's page" else "${followedArtists.size} artists", icon = Icons.Rounded.Person)
+                },
+                Entry("Notification delivery", "notification permission channels origin island media playback") {
+                    val allowed = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+                    NavRow(
+                        "Notification delivery",
+                        {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                })
+                            }
+                        },
+                        summary = if (allowed) "Review playback and alert categories in Android settings" else "Android currently blocks app notifications · tap to review",
+                        icon = Icons.Rounded.NotificationsActive,
+                    )
                 },
             ),
         ),
@@ -1402,6 +1426,34 @@ private fun settingsSections(
                         },
                         summary = if (lib.downloadWifiOnly) "Paused on mobile data; downloads wait for Wi-Fi" else "Downloads immediately over Wi-Fi, 4G, or 5G",
                         icon = Icons.Rounded.Wifi,
+                    )
+                },
+                Entry("Recent songs offline", "offline preload automatic recent history cache downloads") {
+                    SettingRow(
+                        "Recent songs offline",
+                        summary = if (lib.offlineRecentCount == 0) "Off · choose up to 20 recently played songs to keep offline" else "Keeps up to ${lib.offlineRecentCount} recent songs offline; manual downloads are never removed",
+                        icon = Icons.Rounded.DownloadDone,
+                        below = {
+                            PillSegmented(
+                                listOf(0, 5, 10, 20),
+                                lib.offlineRecentCount.coerceIn(0, 20),
+                                { if (it == 0) "Off" else "$it" },
+                                { count -> AppSettings.updateLibrary { it.copy(offlineRecentCount = count) } },
+                                Modifier.padding(top = 8.dp),
+                            )
+                            if (lib.offlineRecentCount > 0) {
+                                ToggleRow(
+                                    "Download only while charging",
+                                    lib.offlineRecentChargingOnly,
+                                    { enabled ->
+                                        AppSettings.updateLibrary { it.copy(offlineRecentChargingOnly = enabled) }
+                                        com.opentune.data.download.Downloads.requeueWaiting(context)
+                                    },
+                                    summary = "Recent-song downloads wait until the phone is charging",
+                                    icon = Icons.Rounded.BatteryChargingFull,
+                                )
+                            }
+                        },
                     )
                 },
                 Entry("Stream downloads when online", "offline file internet play quality") {
@@ -1595,7 +1647,10 @@ private fun settingsSections(
         ),
         Section(
             "Miscellaneous",
-            listOf(
+            listOfNotNull(
+                if (tv) Entry("TV ambient screensaver", "tv oled screensaver idle ambient clock") {
+                    ToggleRow("TV ambient screensaver", ui.tvScreensaver, { v -> AppSettings.updateUi { it.copy(tvScreensaver = v) } }, summary = "Dims and shifts cover, clock, and lyrics after 60s of inactivity while playing", icon = Icons.Rounded.Tv)
+                } else null,
                 Entry("Playlists in Library", "playlists library tiles list grid view rows layout show all view all") {
                     SettingRow("Playlists in Library", summary = "Tiles in a sideways row, or a list down the page by where they're from, each with View all", icon = Icons.AutoMirrored.Rounded.QueueMusic, below = {
                         PillSegmented(listOf(false, true), ui.playlistList, { if (it) "List" else "Tiles" }, { v -> AppSettings.updateUi { it.copy(playlistList = v) } })

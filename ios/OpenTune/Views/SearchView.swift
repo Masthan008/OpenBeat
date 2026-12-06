@@ -11,6 +11,7 @@ struct SearchView: View {
     @State private var searching = false
     @State private var error: String?
     @State private var searched = ""
+    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         List {
@@ -58,29 +59,39 @@ struct SearchView: View {
         .onChange(of: query) { q in if q.isEmpty { searched = ""; results = [] } }
         .task(id: query) {
             guard !query.isEmpty, query != searched else { suggestions = []; return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            suggestions = (try? await MusicRepository.suggestions(query)) ?? []
+            do {
+                try await Task.sleep(nanoseconds: 250_000_000)
+                let hits = try await MusicRepository.suggestions(query)
+                guard !Task.isCancelled else { return }
+                suggestions = hits
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { suggestions = [] }
+            }
         }
     }
 
     @ViewBuilder private func row(_ r: SearchResult) -> some View {
         switch r {
         case let .topTrack(song):
-            Button { player.play([song]) } label: {
-                HStack(spacing: 14) {
-                    Artwork(url: song.thumbnailUrl, size: Art.card, corner: 10).frame(width: 84, height: 84)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Top result").font(.caption.weight(.semibold)).foregroundStyle(Theme.subtle)
-                        Text(song.title).font(.title3.weight(.bold)).lineLimit(2)
-                        SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
+            HStack(spacing: 10) {
+                Button { player.play([song]) } label: {
+                    HStack(spacing: 14) {
+                        Artwork(url: song.thumbnailUrl, size: Art.card, corner: 10).frame(width: 84, height: 84)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Top result").font(.caption.weight(.semibold)).foregroundStyle(Theme.subtle)
+                            Text(song.title).font(.title3.weight(.bold)).lineLimit(2)
+                            SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
+                        }
+                        Spacer()
+                        Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(Theme.accent)
                     }
-                    Spacer()
-                    Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(Theme.accent)
                 }
-                .padding(12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+                .buttonStyle(.plain)
+                SongMenu(song: song).foregroundStyle(Theme.subtle)
             }
-            .buttonStyle(.plain)
+            .padding(12)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
         case let .track(song):
             SongRow(song: song) { player.play([song]) }
         case let .browse(item):
@@ -102,14 +113,22 @@ struct SearchView: View {
     private func submit() {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
+        searchTask?.cancel()
         searched = q
         library.recordSearch(q)
         suggestions = []
         searching = true
         error = nil
-        Task {
+        searchTask = Task {
             defer { searching = false }
-            do { results = try await MusicRepository.search(q) } catch { self.error = "Search didn't go through. \(error)" }
+            do {
+                let found = try await MusicRepository.search(q)
+                guard !Task.isCancelled else { return }
+                results = found
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { self.error = "Search didn't go through. \(error)" }
+            }
         }
     }
 }

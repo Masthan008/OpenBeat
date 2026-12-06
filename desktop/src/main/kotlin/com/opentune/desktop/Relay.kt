@@ -101,7 +101,13 @@ object Relay {
             exchange.responseHeaders.add("Content-Range", "bytes */$size")
             return exchange.sendResponseHeaders(416, -1)
         }
-        val mime = if (kind == Streams.Kind.AAC) "audio/mp4" else "audio/webm"
+        val mime = when (file.extension.lowercase()) {
+            "m4a", "mp4" -> "audio/mp4"
+            "opus", "webm" -> "audio/webm"
+            "mp3" -> "audio/mpeg"
+            "flac" -> "audio/flac"
+            else -> if (kind == Streams.Kind.AAC) "audio/mp4" else "audio/webm"
+        }
         exchange.responseHeaders.add("Content-Type", mime)
         exchange.responseHeaders.add("Accept-Ranges", "bytes")
         val partial = exchange.requestHeaders.getFirst("Range") != null

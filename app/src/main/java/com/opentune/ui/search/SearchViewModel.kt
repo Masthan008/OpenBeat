@@ -339,12 +339,12 @@ class SearchViewModel(application: android.app.Application) : androidx.lifecycle
         _query.value = value
     }
 
-    fun submit(value: String) {
+    fun submit(value: String, recordHistory: Boolean = true) {
         val q = value.trim()
         if (q.isEmpty()) return
         _query.value = q
         _submitted.value = q
-        AppSettings.addRecentSearch(q)
+        if (recordHistory) AppSettings.addRecentSearch(q)
         run()
     }
 

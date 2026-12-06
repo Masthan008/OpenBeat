@@ -126,8 +126,16 @@ public actor Innertube {
      * the best one offered; failing that, the HLS manifest the iOS client sends.
      */
     public func stream(_ videoId: String) async throws -> Stream {
+        let all = try await streamCandidates(videoId)
+        if let first = all.first { return first }
+        throw Failure.noStream
+    }
+
+    /** Ordered direct progressive and HLS stream candidates across device clients for retry on HTTP 403/stalls. */
+    public func streamCandidates(_ videoId: String) async throws -> [Stream] {
         var lastError: Error = Failure.noStream
-        var hlsFallback: Stream? = nil
+        var directStreams: [Stream] = []
+        var hlsFallbacks: [Stream] = []
         let clients = [PlayerClient.androidVR, .ios, .iosRecent]
         for client in clients {
             do {
@@ -137,18 +145,18 @@ public actor Innertube {
                     lastError = Failure.unplayable(response.o("playabilityStatus").s("reason") ?? status)
                     continue
                 }
-                // Prioritize direct progressive audio/mp4 (AAC) which AVPlayer handles natively and flawlessly
                 if let direct = Self.pickDirectAudioStream(response, client: client) {
-                    return direct
+                    directStreams.append(direct)
                 }
-                if hlsFallback == nil, let hls = Self.pickHlsStream(response, client: client) {
-                    hlsFallback = hls
+                if let hls = Self.pickHlsStream(response, client: client) {
+                    hlsFallbacks.append(hls)
                 }
             } catch {
                 lastError = error
             }
         }
-        if let hlsFallback { return hlsFallback }
+        let combined = directStreams + hlsFallbacks
+        if !combined.isEmpty { return combined }
         throw lastError
     }
 

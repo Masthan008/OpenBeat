@@ -67,6 +67,9 @@ final class Player: ObservableObject {
     private var artworkFor: String?
     private var unshuffled: [Song]?
     private var cancellables = Set<AnyCancellable>()
+    private var pendingStreams: [Innertube.Stream] = []
+    private var activeStreamURL: URL?
+    private var advanceAfterRadio = false
     /** The song's loudness level, and the sleep timer's fade on top of it. */
     private var baseVolume: Float = 1
     private var fade: Float = 1
@@ -109,13 +112,22 @@ final class Player: ObservableObject {
 
     func playNext(_ song: Song) {
         guard current != nil else { return play([song]) }
+        let removedBefore = queue.enumerated()
+            .filter { $0.offset < index && $0.element.videoId == song.videoId && $0.element.videoId != current?.videoId }
+            .count
         queue.removeAll { $0.videoId == song.videoId && $0.videoId != current?.videoId }
+        index = max(0, index - removedBefore)
         queue.insert(song, at: min(index + 1, queue.count))
     }
 
     func addToQueue(_ song: Song) {
         guard current != nil else { return play([song]) }
         queue.append(song)
+    }
+
+    func clearUpNext() {
+        guard index + 1 < queue.count else { return }
+        queue.removeSubrange((index + 1)...)
     }
 
     func jump(to i: Int) {
@@ -157,11 +169,25 @@ final class Player: ObservableObject {
     // MARK: Transport
 
     func toggle() {
-        if isPlaying { player.pause() } else {
-            // A timer that ran out while paused doesn't stop the music the moment it starts again.
-            if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
-            if player.currentItem == nil { load() } else { player.play() }
+        if isPlaying { player.pause() } else { play() }
+    }
+
+    func play() {
+        // A timer that ran out while paused doesn't stop the music the moment it starts again.
+        if let sleepAt, sleepAt.timeIntervalSinceNow <= 0 { sleep(inMinutes: nil) }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if player.currentItem == nil || isStreamExpired(activeStreamURL) {
+            load()
+        } else {
+            player.play()
         }
+    }
+
+    private func isStreamExpired(_ url: URL?) -> Bool {
+        guard let url, let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let exp = components.queryItems?.first(where: { $0.name == "expire" })?.value,
+              let ts = TimeInterval(exp) else { return false }
+        return Date().timeIntervalSince1970 >= ts - 30
     }
 
     func pause() { player.pause() }
@@ -201,6 +227,9 @@ final class Player: ObservableObject {
     private func load(autoplay play: Bool = true) {
         guard let song = current else { return }
         loadTask?.cancel()
+        advanceAfterRadio = false
+        pendingStreams = []
+        activeStreamURL = nil
         error = nil
         countedPlay = false
         position = 0
@@ -219,23 +248,33 @@ final class Player: ObservableObject {
         }
         loadTask = Task { [weak self] in
             do {
-                let stream = try await Innertube.shared.stream(song.videoId)
+                let candidates = try await Innertube.shared.streamCandidates(song.videoId)
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
-                let asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
-                let item = AVPlayerItem(asset: asset)
-                item.preferredForwardBufferDuration = 30
-                self.setLoudness(stream.loudnessDb)
-                if let ms = stream.durationMs, ms > 0 { self.duration = Double(ms) / 1000 }
-                self.start(item, playing: play)
+                guard let first = candidates.first else { throw Innertube.Failure.noStream }
+                self.pendingStreams = Array(candidates.dropFirst())
+                self.startStream(first, playing: play)
             } catch {
                 guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 self.isBuffering = false
                 self.error = "\(error)"
                 // Skip what can't be played rather than stopping the music.
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                if self.current?.videoId == song.videoId, self.index + 1 < self.queue.count { self.next() }
+                if self.current?.videoId == song.videoId {
+                    if self.index + 1 < self.queue.count { self.next() }
+                    else if self.autoplay { self.extendWithRadio(thenAdvance: true) }
+                }
             }
         }
+    }
+
+    private func startStream(_ stream: Innertube.Stream, playing: Bool) {
+        activeStreamURL = stream.url
+        let asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 30
+        setLoudness(stream.loudnessDb)
+        if let ms = stream.durationMs, ms > 0 { duration = Double(ms) / 1000 }
+        start(item, playing: playing)
     }
 
     private func start(_ item: AVPlayerItem, playing: Bool) {
@@ -291,21 +330,38 @@ final class Player: ObservableObject {
         itemObservers = [
             item.observe(\.status) { [weak self] item, _ in
                 Task { @MainActor in
-                    guard let self else { return }
-                    if item.status == .failed { self.error = item.error?.localizedDescription ?? "Couldn't play this song" }
-                    if item.status == .readyToPlay, item.duration.isNumeric { self.duration = item.duration.seconds }
+                    guard let self, self.player.currentItem === item else { return }
+                    if item.status == .failed {
+                        if !self.pendingStreams.isEmpty {
+                            let fallback = self.pendingStreams.removeFirst()
+                            self.startStream(fallback, playing: true)
+                            return
+                        }
+                        self.isBuffering = false
+                        self.error = item.error?.localizedDescription ?? "Couldn't play this song"
+                    }
+                    if item.status == .readyToPlay, item.duration.isNumeric {
+                        self.duration = item.duration.seconds
+                        self.updateNowPlaying()
+                    }
                 }
             },
         ]
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 if self.sleepAtSongEnd {
                     self.sleepAtSongEnd = false
                     // Ready on the next song for the morning, but quiet.
                     if self.index + 1 < self.queue.count { self.index += 1; self.load(autoplay: false) } else { self.seek(to: 0) }
-                } else if self.repeatMode == .one { self.seek(to: 0); self.player.play() } else { self.next() }
+                } else if self.repeatMode == .one {
+                    self.countedPlay = false
+                    self.seek(to: 0)
+                    self.player.play()
+                } else {
+                    self.next()
+                }
             }
         }
     }
@@ -330,6 +386,7 @@ final class Player: ObservableObject {
     }
 
     private func extendWithRadio(thenAdvance: Bool = false) {
+        if thenAdvance { advanceAfterRadio = true }
         guard let seed = queue.last, radioTask == nil else { return }
         radioTask = Task { [weak self] in
             defer { Task { @MainActor in self?.radioTask = nil } }
@@ -338,18 +395,29 @@ final class Player: ObservableObject {
             let fresh = more.filter { !known.contains($0.videoId) }
             guard !fresh.isEmpty else { return }
             self.queue.append(contentsOf: fresh)
-            if thenAdvance { self.next() }
+            if self.advanceAfterRadio {
+                self.advanceAfterRadio = false
+                self.next()
+            }
         }
     }
 
     private func loadLyrics(for song: Song) {
         lyricsTask?.cancel()
         lyrics = nil
+        if let cached = library.offlineLyrics(song.videoId) {
+            lyrics = cached
+            lyricsLoading = false
+            return
+        }
         lyricsLoading = true
         lyricsTask = Task { [weak self] in
             let found = try? await Lrclib.lookup(title: song.title, artist: song.artist, durationMs: song.durationMs)
             guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
-            self.lyrics = found ?? nil
+            if let found {
+                self.lyrics = found
+                if self.library.isDownloaded(song) { self.library.saveLyrics(found, for: song.videoId) }
+            }
             self.lyricsLoading = false
         }
     }
@@ -361,29 +429,43 @@ final class Player: ObservableObject {
         try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
         try? session.setActive(true)
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .ended,
-                  let opts = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
-                  AVAudioSession.InterruptionOptions(rawValue: opts).contains(.shouldResume) else { return }
-            MainActor.assumeIsolated { self?.player.play() }
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let optsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch type {
+                case .began:
+                    self.player.pause()
+                case .ended:
+                    if AVAudioSession.InterruptionOptions(rawValue: optsRaw).contains(.shouldResume) {
+                        try? AVAudioSession.sharedInstance().setActive(true)
+                        self.player.play()
+                    }
+                @unknown default:
+                    break
+                }
+            }
         }
         // Headphones out: pause, as every music app does.
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
-            MainActor.assumeIsolated { self?.player.pause() }
+            Task { @MainActor [weak self] in self?.player.pause() }
         }
     }
 
     private func configureRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
-        c.pauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.pause() }; return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.toggle() }; return .success }
-        c.nextTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.next() }; return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in MainActor.assumeIsolated { self?.previous() }; return .success }
+        c.playCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.play() }; return .success }
+        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.pause() }; return .success }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.toggle() }; return .success }
+        c.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.next() }; return .success }
+        c.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.previous() }; return .success }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            MainActor.assumeIsolated { self?.seek(to: e.positionTime) }
+            let t = e.positionTime
+            Task { @MainActor [weak self] in self?.seek(to: t) }
             return .success
         }
     }
@@ -403,14 +485,20 @@ final class Player: ObservableObject {
         ]
         if let album = song.albumName { info[MPMediaItemPropertyAlbumTitle] = album }
         let existing = MPNowPlayingInfoCenter.default().nowPlayingInfo
-        if artworkFor == song.videoId, let art = existing?[MPMediaItemPropertyArtwork] { info[MPMediaItemPropertyArtwork] = art }
+        if artworkFor == song.videoId, let art = existing?[MPMediaItemPropertyArtwork] {
+            info[MPMediaItemPropertyArtwork] = art
+        } else if let offlineData = library.cachedArtworkData(for: song.videoId), let img = UIImage(data: offlineData) {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            artworkFor = song.videoId
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         if artworkFor != song.videoId, let url = song.thumbnailUrl.artworkAt(Art.player) {
-            artworkFor = song.videoId
-            Task {
+            let targetId = song.videoId
+            Task { [weak self] in
                 guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return }
                 await MainActor.run {
-                    guard self.current?.videoId == song.videoId else { return }
+                    guard let self, self.current?.videoId == targetId else { return }
+                    self.artworkFor = targetId
                     var now = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? info
                     now[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = now

@@ -65,7 +65,7 @@ internal object Addons {
     data class Flac(val url: String, val provider: String, val bits: Int, val rate: Int, val durationSec: Double, val headers: Map<String, String> = emptyMap())
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
-    private var file = File(System.getProperty("user.home"), ".opentune/sources.json")
+    private var file = File(desktopDataDir(), "sources.json")
     private val saved = MutableStateFlow(load())
 
     private val _sources = MutableStateFlow(saved.value.sources)
@@ -127,7 +127,7 @@ internal object Addons {
     // ---- The published catalog ---------------------------------------------------
 
     /** Where the website says the owner's server is; the catalog is only ever read from one of these. */
-    private const val CONFIG_URL = "https://justshivv.github.io/Opentune/usage-config.json"
+    private const val CONFIG_URL = "https://openbeat-site.vercel.app/usage-config.json"
     private val CATALOG_HOSTS = setOf("addon-opentune.rethinknow.in", "opentune-usage.create-a-new-site-with-sites.workers.dev")
     private const val REFRESH_MS = 15 * 60_000L
     @Volatile private var lastCheck = 0L
@@ -316,7 +316,7 @@ internal object AddonPairing {
     data class Pairing(val id: String, val poll: String, val code: String, val link: String, val expires: Long, internal val key: PrivateKey)
 
     private val json = Json { ignoreUnknownKeys = true }
-    private var file = File(System.getProperty("user.home"), ".opentune/addon-device.json")
+    private var file = File(desktopDataDir(), "addon-device.json")
     private val http = Http.client.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(15, TimeUnit.SECONDS).build()
 
     private val _until = MutableStateFlow(stored()?.takeIf { it.expires > now(it) }?.expires ?: 0L)

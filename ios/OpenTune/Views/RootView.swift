@@ -3,31 +3,47 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showPlayer = false
+    @State private var activeTab = 0
+    @State private var homePath = NavigationPath()
+    @State private var searchPath = NavigationPath()
+    @State private var libraryPath = NavigationPath()
 
     var body: some View {
-        TabView {
-            RoutedStack { HomeView() }
+        TabView(selection: $activeTab) {
+            RoutedStack(path: $homePath) { HomeView() }
                 .safeAreaInset(edge: .bottom) { miniSpace }
                 .tabItem { Label("Home", systemImage: "house.fill") }
-            RoutedStack { SearchView() }
+                .tag(0)
+            RoutedStack(path: $searchPath) { SearchView() }
                 .safeAreaInset(edge: .bottom) { miniSpace }
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
-            RoutedStack { LibraryView() }
+                .tag(1)
+            RoutedStack(path: $libraryPath) { LibraryView() }
                 .safeAreaInset(edge: .bottom) { miniSpace }
                 .tabItem { Label("Library", systemImage: "square.stack.fill") }
+                .tag(2)
         }
         .overlay(alignment: .bottom) {
             if player.current != nil {
                 MiniPlayer { showPlayer = true }
                     .padding(.horizontal, 8)
-                    .padding(.bottom, 54)
+                    .padding(.bottom, sizeClass == .compact ? 54 : 14)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: player.current?.videoId)
         .sheet(isPresented: $showPlayer) {
             PlayerView()
+                .environment(\.openRoute) { route in
+                    showPlayer = false
+                    switch activeTab {
+                    case 1: searchPath.append(route)
+                    case 2: libraryPath.append(route)
+                    default: homePath.append(route)
+                    }
+                }
                 .presentationDragIndicator(.visible)
         }
         .background(Theme.background.ignoresSafeArea())

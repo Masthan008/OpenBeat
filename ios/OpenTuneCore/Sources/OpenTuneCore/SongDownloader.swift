@@ -88,10 +88,33 @@ public enum SongDownloader {
     }
 
     private static func get(_ url: URL, _ headers: [String: String], _ session: URLSession) async throws -> Data {
-        var request = URLRequest(url: url, timeoutInterval: 30)
-        for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
-        let (data, response) = try await session.data(for: request)
-        if let code = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(code) { throw Failure.badResponse(code) }
-        return data
+        var lastError: Error = Failure.empty
+        for attempt in 0..<3 {
+            try Task.checkCancellation()
+            var request = URLRequest(url: url, timeoutInterval: 30)
+            for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let code = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(code) {
+                    let err = Failure.badResponse(code)
+                    if code == 429 || (500..<600).contains(code), attempt < 2 {
+                        lastError = err
+                        try await Task.sleep(nanoseconds: UInt64(attempt + 1) * 800_000_000)
+                        continue
+                    }
+                    throw err
+                }
+                return data
+            } catch let e as Failure {
+                throw e
+            } catch {
+                lastError = error
+                if attempt < 2 {
+                    try? await Task.sleep(nanoseconds: UInt64(attempt + 1) * 600_000_000)
+                    continue
+                }
+            }
+        }
+        throw lastError
     }
 }

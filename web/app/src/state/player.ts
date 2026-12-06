@@ -21,6 +21,7 @@ import {
   type QueueSource,
 } from '@/playback/queue/timeline';
 import { trackLog } from '@/playback/trackLog';
+import { getOfflineTrack } from '@/playback/download';
 import { iframeDeck } from '@/playback/youtube/iframeDeck';
 import { useEqualizerStore } from '@/playback/dsp';
 import { findJioSaavn } from '@/addons/jiosaavn';
@@ -467,11 +468,21 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 // ---- Loading and moving through the queue -------------------------------------------
 
 /** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
+let activeOfflineUrl: string | null = null;
+
+function revokeOfflineUrl() {
+  if (activeOfflineUrl) {
+    URL.revokeObjectURL(activeOfflineUrl);
+    activeOfflineUrl = null;
+  }
+}
+
 async function startAt(at: number, { startSec = 0, auto = false, autoplay = true } = {}): Promise<void> {
   const state = usePlayer.getState();
   const entry = state.queue[at];
   if (!entry) return;
   cancelCrossfade();
+  revokeOfflineUrl();
   const token = ++loadToken;
 
   usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
@@ -482,6 +493,33 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     all[1 - active]!.engine.stop().catch(() => {});
     deck.gain = 1;
     applyVolumes();
+
+    // Play locally stored offline IndexedDB audio blob directly when available.
+    const offline = await getOfflineTrack(entry.track.videoId).catch(() => null);
+    if (offline?.audioBlob && offline.audioBlob.size > 0 && token === loadToken) {
+      iframeDeck.setActive(false);
+      activeOfflineUrl = URL.createObjectURL(offline.audioBlob);
+      deck.audio.crossOrigin = 'anonymous';
+      deck.audio.src = activeOfflineUrl;
+      deck.audio.playbackRate = useEqualizerStore.getState().speed;
+      if (startSec > 0) deck.audio.currentTime = startSec;
+      if (autoplay) await deck.audio.play();
+      applyTrack(
+        {
+          videoId: entry.track.videoId,
+          title: entry.track.title,
+          author: artistNames(entry.track),
+          durationSec: entry.track.durationSec ?? 0,
+          thumbnails: [{ url: entry.track.thumbnail ?? '', width: 500, height: 500 }],
+          client: 'WEB',
+          format: 'Offline · IndexedDB',
+          loudnessDb: null,
+        },
+        entry.track,
+      );
+      afterTrackStarted();
+      return;
+    }
 
     if (!extensionReady()) {
       iframeDeck.bindAudioElement(deck.audio);
@@ -617,6 +655,11 @@ async function advance(auto: boolean): Promise<void> {
     return;
   }
   if (plan.kind === 'repeat-one') {
+    if (iframeDeck.isActive()) {
+      iframeDeck.seekTo(0);
+      iframeDeck.play();
+      return;
+    }
     const audio = getAudio();
     if (audio) {
       audio.currentTime = 0;
@@ -731,6 +774,7 @@ function cancelCrossfade() {
 function maybeCrossfade() {
   const state = usePlayer.getState();
   if (!decks || fade || !state.crossfadeSec || state.status !== 'playing') return;
+  if (iframeDeck.isActive() || !extensionReady()) return;
   const front = decks[active]!;
   const remaining = front.audio.duration - front.audio.currentTime;
   if (!Number.isFinite(remaining) || remaining > state.crossfadeSec || remaining < 1) return;
@@ -862,6 +906,13 @@ function bindElement(deck: Deck, n: number) {
   });
   element.addEventListener('pause', () => {
     if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+  });
+  element.addEventListener('error', () => {
+    if (!inFront() || iframeDeck.isActive()) return;
+    usePlayer.setState({
+      status: 'error',
+      error: element.error?.message || 'Audio stream could not be decoded or reached.',
+    });
   });
 }
 

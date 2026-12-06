@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,8 @@ data class DownloadEntry(
     /** Keep the requested quality across Wi-Fi waits and process restarts; never persist signed URLs. */
     val preferLossless: Boolean = false,
     val preferredRenditionKey: String? = null,
+    /** True only for entries owned by the recent-listening offline cache. */
+    val autoManaged: Boolean = false,
 )
 
 /**
@@ -140,6 +143,14 @@ object Downloads {
             _entries.drop(1).onEach { f.dirty = true }.debounce(500).collect { map ->
                 runCatching { f.write(json.encodeToString(serializer, map)) }
             }
+        }
+        scope.launch {
+            combine(
+                com.opentune.data.history.History.records,
+                AppSettings.library,
+            ) { records, library -> records to library.offlineRecentCount.coerceIn(0, 20) }
+                .distinctUntilChanged()
+                .collect { (records, count) -> reconcileRecentOffline(context.applicationContext, records, count) }
         }
         val cm = context.getSystemService(ConnectivityManager::class.java)
         if (cm != null && networkCallback == null) {
@@ -194,10 +205,36 @@ object Downloads {
     fun enqueue(context: Context, song: Song) {
         if (!com.opentune.data.isYouTubeId(song.videoId)) return
         val existing = _entries.value[song.videoId]
+        if (existing?.autoManaged == true) {
+            if (existing.state == DownloadState.QUEUED || existing.state == DownloadState.DOWNLOADING) {
+                val preferred = com.opentune.data.lossless.ExternalStreams.downloadPreference(song.videoId)
+                schedule(context, SongRef.of(song), preferred != null || existing.preferLossless,
+                    preferred?.key ?: existing.preferredRenditionKey, autoManaged = false)
+                return
+            }
+            put(song.videoId) { it!!.copy(autoManaged = false) }
+        }
         if (existing?.state == DownloadState.DONE || existing?.state == DownloadState.DOWNLOADING || existing?.state == DownloadState.QUEUED) return
         val preferred = com.opentune.data.lossless.ExternalStreams.downloadPreference(song.videoId)
         schedule(context, SongRef.of(song), preferred != null || existing?.preferLossless == true,
             preferred?.key ?: existing?.preferredRenditionKey)
+    }
+
+    /** Keeps the newest distinct listens available offline without touching manual downloads. */
+    private fun reconcileRecentOffline(context: Context, records: List<com.opentune.data.history.PlayRecord>, count: Int) {
+        if (count <= 0) return
+        val recent = com.opentune.data.history.History.recents(records, count)
+            .filter { com.opentune.data.isYouTubeId(it.videoId) }
+        val wanted = recent.mapTo(HashSet()) { it.videoId }
+        _entries.value.values.filter { it.autoManaged && it.song.videoId !in wanted }
+            .forEach { remove(context, it.song.videoId) }
+        recent.forEach { song ->
+            val entry = _entries.value[song.videoId]
+            if (entry == null || entry.state == DownloadState.FAILED) {
+                val preferred = com.opentune.data.lossless.ExternalStreams.downloadPreference(song.videoId)
+                schedule(context, SongRef.of(song), preferred != null, preferred?.key, autoManaged = true)
+            }
+        }
     }
 
     fun isWifiConnected(context: Context): Boolean {
@@ -207,20 +244,20 @@ object Downloads {
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
-    private fun schedule(context: Context, song: SongRef, preferLossless: Boolean = false, preferredKey: String? = null) {
+    private fun schedule(context: Context, song: SongRef, preferLossless: Boolean = false, preferredKey: String? = null, autoManaged: Boolean = false) {
         val lib = AppSettings.library.value
         val wifiOnly = lib.downloadWifiOnly || lib.downloadNetwork == com.opentune.data.settings.DownloadNetworkPolicy.WIFI_ONLY
-        val requiredNetwork = if (wifiOnly && !isWifiConnected(context)) NetworkType.UNMETERED else NetworkType.CONNECTED
+        val requiredNetwork = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setInputData(workDataOf(DownloadWorker.KEY_ID to song.videoId))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(requiredNetwork).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(requiredNetwork).setRequiresCharging(autoManaged && lib.offlineRecentChargingOnly).build())
             // Started straight away rather than whenever Android next runs background work,
             // which on a phone saving battery could be a long while; past the quota it's ordinary work.
             .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 15, java.util.concurrent.TimeUnit.SECONDS)
             .addTag(TAG)
             .build()
-        put(song.videoId) { DownloadEntry(song, workId = request.id.toString(), preferLossless = preferLossless, preferredRenditionKey = preferredKey) }
+        put(song.videoId) { DownloadEntry(song, workId = request.id.toString(), preferLossless = preferLossless, preferredRenditionKey = preferredKey, autoManaged = autoManaged) }
         WorkManager.getInstance(context).enqueueUniqueWork(workName(song.videoId), ExistingWorkPolicy.REPLACE, request)
     }
 
@@ -230,7 +267,9 @@ object Downloads {
      * left the songs already waiting still waiting for Wi-Fi.
      */
     fun requeueWaiting(context: Context) {
-        _entries.value.values.filter { it.state == DownloadState.QUEUED }.forEach { schedule(context, it.song, it.preferLossless, it.preferredRenditionKey) }
+        _entries.value.values.filter { it.state == DownloadState.QUEUED }.forEach {
+            schedule(context, it.song, it.preferLossless, it.preferredRenditionKey, it.autoManaged)
+        }
     }
 
     /** Downloads wait because only Wi-Fi is allowed and the phone is not on Wi-Fi. */
@@ -300,7 +339,7 @@ object Downloads {
         val e = _entries.value[videoId]?.takeIf { it.state == DownloadState.FAILED } ?: return
         remove(context, videoId)
         val preferred = com.opentune.data.lossless.ExternalStreams.downloadPreference(videoId)
-        schedule(context, e.song, e.preferLossless || preferred != null, preferred?.key ?: e.preferredRenditionKey)
+        schedule(context, e.song, e.preferLossless || preferred != null, preferred?.key ?: e.preferredRenditionKey, e.autoManaged)
     }
 
     /** Reject stale callbacks from removed/replaced workers atomically. */

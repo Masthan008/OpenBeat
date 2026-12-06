@@ -73,6 +73,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.media3.common.Tracks
 import android.content.IntentFilter
 import android.content.BroadcastReceiver
@@ -110,6 +111,16 @@ import kotlinx.coroutines.withContext
  */
 private const val PLAYBACK_CHANNEL_ID = "openblast_playback"
 
+private fun isPlayingOrBuffering(player: Player): Boolean =
+    player.playWhenReady && (player.isPlaying || player.playbackState == Player.STATE_BUFFERING)
+
+class DismissNotificationReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != PlaybackService.ACTION_DISMISS) return
+        PlaybackService.dismissActiveNotification(context)
+    }
+}
+
 private class OpenBlastDefaultNotificationProvider(private val context: Context) : DefaultMediaNotificationProvider(
     context,
     NotificationIdProvider { 7_160 },
@@ -126,7 +137,7 @@ private class OpenBlastDefaultNotificationProvider(private val context: Context)
         val p = mediaSession.player
         val currentItem = p.currentMediaItem
         val title = currentItem?.mediaMetadata?.title?.toString() ?: ""
-        val isActivelyPlaying = p.isPlaying && p.playWhenReady
+        val isActivelyPlaying = isPlayingOrBuffering(p)
 
         builder.setChannelId(PLAYBACK_CHANNEL_ID)
         builder.setSmallIcon(com.opentune.core.R.drawable.ic_stat_opentune)
@@ -136,13 +147,13 @@ private class OpenBlastDefaultNotificationProvider(private val context: Context)
         }
         builder.setCategory(NotificationCompat.CATEGORY_TRANSPORT)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        // Only mark ongoing while actively playing, so paused notifications can be dismissed/swiped on MI/Xiaomi devices
+        // Only mark ongoing while actively playing or buffering, so paused notifications can be dismissed/swiped cleanly.
         builder.setOngoing(isActivelyPlaying)
 
-        val dismissIntent = Intent(context, PlaybackService::class.java).apply {
+        val dismissIntent = Intent(context, DismissNotificationReceiver::class.java).apply {
             action = PlaybackService.ACTION_DISMISS
         }
-        val deletePendingIntent = PendingIntent.getService(
+        val deletePendingIntent = PendingIntent.getBroadcast(
             context,
             0,
             dismissIntent,
@@ -180,9 +191,9 @@ private class OpenBlastMediaNotificationProvider(
         val p = mediaSession.player
         val currentItem = p.currentMediaItem
         val title = currentItem?.mediaMetadata?.title?.toString() ?: ""
-        val isActivelyPlaying = p.isPlaying && p.playWhenReady
+        val isActivelyPlaying = isPlayingOrBuffering(p)
 
-        // Enforce ongoing and non-clearable flags ONLY while actively playing.
+        // Enforce ongoing and non-clearable flags ONLY while actively playing or buffering.
         // When paused or stopped, strip these flags so MIUI/HyperOS, Poco, Pixel and other devices
         // allow the notification to be swiped away cleanly.
         val notification = mediaNotification.notification
@@ -250,7 +261,11 @@ class PlaybackService : MediaLibraryService() {
     /** The same effects, for the bridge player that carries a song across a quality swap. */
     private val bridgeDsp = DspAudioProcessor()
     private var audioManager: AudioManager? = null
-    private val startupSelections = ConcurrentHashMap<String, StartupSelection>()
+    private val startupSelections = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, StartupSelection>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StartupSelection>?): Boolean = size > 64
+        }
+    )
 
     private fun selectedUri(uri: Uri): Uri = startupToken(uri)?.let { startupSelections[it]?.selected } ?: uri
 
@@ -558,7 +573,9 @@ class PlaybackService : MediaLibraryService() {
         mediaSession = MediaLibrarySession.Builder(this, player, sessionCallback)
             .setSessionActivity(sessionActivity)
             .build()
+        activeService = this
         activePlayer = player
+        _activePlayerFlow.value = player
         activeSession = mediaSession
         // Earlier versions posted the song as a Live Update on its own channel. That's
         // gone; clear the channel so it doesn't linger in the phone's settings.
@@ -805,8 +822,8 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         val player = session.player
-        val isActivelyPlaying = player.isPlaying && player.playWhenReady
-        // Actively playing audio runs in foreground; paused playback detaches from foreground requirement
+        val isActivelyPlaying = isPlayingOrBuffering(player)
+        // Actively playing or buffering audio runs in foreground; paused playback detaches from foreground requirement
         // while retaining notification in status bar & lockscreen (preventing Android 14/15 background restrictions).
         super.onUpdateNotification(session, startInForegroundRequired || isActivelyPlaying)
     }
@@ -850,7 +867,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        activeService = null
         activePlayer = null
+        _activePlayerFlow.value = null
         activeSession = null
         ExternalStreams.playing(null, null)
         (mediaSession?.player as? ExoPlayer)?.takeIf { it.mediaItemCount > 0 }?.let { p ->
@@ -1439,7 +1458,10 @@ class PlaybackService : MediaLibraryService() {
             ?: return
         runCatching {
             if (on) {
-                val gainMb = (loudnessGainDb(db!!, pb.volumeLevel, speakerHold) * 100).roundToInt().coerceIn(MIN_LOUDNESS_GAIN_MB, MAX_LOUDNESS_GAIN_MB)
+                var gainMb = (loudnessGainDb(db!!, pb.volumeLevel, speakerHold) * 100).roundToInt().coerceIn(MIN_LOUDNESS_GAIN_MB, MAX_LOUDNESS_GAIN_MB)
+                // When DspAudioProcessor already applies >100% volume boost, cap positive platform gain at 0 dB
+                // so two gain stages don't push peaks doubly into the soft limiter.
+                if (AppSettings.sound.value.volumeBoostPercent > 100) gainMb = gainMb.coerceAtMost(0)
                 enhancer.setTargetGain(gainMb)
                 enhancer.enabled = true
                 NerdStats.onLoudnessGain(gainMb / 100f)
@@ -2802,10 +2824,25 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        @Volatile var activeService: PlaybackService? = null
+            internal set
         @Volatile var activePlayer: Player? = null
             internal set
+        private val _activePlayerFlow = MutableStateFlow<Player?>(null)
+        val activePlayerFlow = _activePlayerFlow.asStateFlow()
         @Volatile var activeSession: MediaLibrarySession? = null
             internal set
+
+        fun dismissActiveNotification(context: Context) {
+            val svc = activeService
+            if (svc != null) {
+                Log.i(TAG, "dismissActiveNotification: stopping notification and service from swipe broadcast")
+                svc.stopForeground(STOP_FOREGROUND_REMOVE)
+                svc.stopSelf()
+            } else {
+                context.getSystemService(android.app.NotificationManager::class.java)?.cancel(7_160)
+            }
+        }
         private const val TAG = "PlaybackService"
 
         /** Bounds on the loudness gain, in millibels: down 15 dB, up 3 dB at most. */

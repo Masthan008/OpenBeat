@@ -224,7 +224,8 @@ internal class FlacEngine(
      */
     private fun play(decoder: FLACDecoder, si: StreamInfo, from: Long, fixed: Long?): Long? {
         val inFrame = si.channels * si.bitsPerSample / 8
-        val outFrame = si.channels * (output!!.sampleSizeInBits / 8)
+        val outBits = output!!.sampleSizeInBits
+        val outChannels = output!!.channels
         var sample = from
         // Before the first sound, follow the other engine; after it, a seek's own target.
         var target = fixed ?: msToSample(startAtMs())
@@ -266,20 +267,23 @@ internal class FlacEngine(
             var bytes = pcm.data
             var off = skip * inFrame
             var len = (frames - skip) * inFrame
-            if (outFrame != inFrame) {
+            if (outBits != si.bitsPerSample) {
                 // The card took 16-bit only: 24-bit samples rounded with TPDF dither.
                 val n = (frames - skip) * si.channels
                 if (converted.size < n * 2) converted = ByteArray(n * 2)
                 to16(bytes, off, n, converted)
                 bytes = converted; off = 0; len = n * 2
-                if (si.channels == 1 && output!!.channels == 2) {
-                    val stereoBytes = ByteArray(len * 2)
-                    monoToStereo16(bytes, off, frames - skip, stereoBytes)
-                    bytes = stereoBytes; off = 0; len = stereoBytes.size
+            }
+            if (si.channels == 1 && outChannels == 2 && (outBits == 16 || outBits != si.bitsPerSample)) {
+                val stereoBytes = ByteArray(len * 2)
+                monoToStereo16(bytes, off, frames - skip, stereoBytes)
+                bytes = stereoBytes; off = 0; len = stereoBytes.size
+            }
+            if (softGain != 1.0) {
+                if (off != 0 || len != bytes.size) {
+                    bytes = bytes.copyOfRange(off, off + len); off = 0
                 }
-            } else if (softGain != 1.0) {
-                bytes = bytes.copyOfRange(off, off + len); off = 0
-                scale(bytes, si.bitsPerSample, softGain)
+                scale(bytes, outBits, softGain)
             }
             if (!write(bytes, off, len)) return seekRequest.also { seekRequest = null; out.flush() }
             if (!started) {

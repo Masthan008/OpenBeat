@@ -45,7 +45,7 @@ object DiscordPresence {
     enum class Status { Off, NoApp, NotRunning, Connected }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var file = File(System.getProperty("user.home"), ".opentune/discord.json")
+    private var file = File(desktopDataDir(), "discord.json")
 
     private fun saved(): JSONObject = runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject())
 

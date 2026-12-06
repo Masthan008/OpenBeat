@@ -75,6 +75,16 @@ async function handleEdge(req: Request): Promise<Response> {
       let targetStreamUrl = url.searchParams.get('url');
       const videoId = url.searchParams.get('id') || url.searchParams.get('videoId');
 
+      if (targetStreamUrl) {
+        try {
+          const h = new URL(targetStreamUrl).hostname.toLowerCase();
+          const allowed = h.endsWith('googlevideo.com') || h.endsWith('youtube.com') || h.endsWith('ytimg.com') || h.endsWith('jiosaavn.com') || h.endsWith('saavncdn.com');
+          if (!allowed) return new Response(JSON.stringify({ error: 'Stream host not allowed' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+        } catch {
+          return new Response(JSON.stringify({ error: 'Invalid URL' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+      }
+
       if (!targetStreamUrl && videoId) {
         targetStreamUrl = await resolveAudioStream(videoId);
       }
@@ -175,7 +185,7 @@ async function handleEdge(req: Request): Promise<Response> {
       }
 
       const respHeaders = new Headers();
-      respHeaders.set('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
+      respHeaders.set('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
       respHeaders.set('Content-Type', upstream.headers.get('content-type') || 'audio/mp4');
       const contentLength = upstream.headers.get('content-length');
       if (contentLength) respHeaders.set('Content-Length', contentLength);
@@ -415,7 +425,7 @@ async function handleNode(req: any, res: any): Promise<void> {
       }
 
       res.statusCode = 200;
-      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
       res.setHeader('Content-Type', upstream.headers.get('content-type') || 'audio/mp4');
       const contentLength = upstream.headers.get('content-length');
       if (contentLength) res.setHeader('Content-Length', contentLength);

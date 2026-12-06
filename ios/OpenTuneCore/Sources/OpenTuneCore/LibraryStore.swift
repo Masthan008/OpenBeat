@@ -88,6 +88,7 @@ public final class LibraryStore: @unchecked Sendable {
 
     private let file: URL
     private let queue = DispatchQueue(label: "opentune.library")
+    private let ioQueue = DispatchQueue(label: "opentune.library.io")
     private var doc: Document
 
     /** How many plays history keeps. */
@@ -97,17 +98,42 @@ public final class LibraryStore: @unchecked Sendable {
 
     /** Where downloaded songs' files are kept. */
     public let downloadsFolder: URL
+    /** Cached lyrics JSON per videoId for offline playback. */
+    public let lyricsFolder: URL
 
     public init(directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("library.json")
         downloadsFolder = directory.appendingPathComponent("Downloads", isDirectory: true)
+        lyricsFolder = directory.appendingPathComponent("Lyrics", isDirectory: true)
         try? FileManager.default.createDirectory(at: downloadsFolder, withIntermediateDirectories: true)
-        if let data = try? Data(contentsOf: file), let d = try? JSONDecoder().decode(Document.self, from: data) {
-            doc = d
+        try? FileManager.default.createDirectory(at: lyricsFolder, withIntermediateDirectories: true)
+        if let data = try? Data(contentsOf: file) {
+            if let d = try? JSONDecoder().decode(Document.self, from: data) {
+                doc = d
+            } else {
+                // Preserve corrupt library file for recovery instead of silently overwriting it.
+                let backup = directory.appendingPathComponent("library.corrupt.\(Int(Date().timeIntervalSince1970)).json")
+                try? FileManager.default.copyItem(at: file, to: backup)
+                doc = Document()
+            }
         } else {
             doc = Document()
         }
+    }
+
+    public func saveLyrics(_ lyrics: Lyrics, for videoId: String) {
+        let dest = lyricsFolder.appendingPathComponent("\(videoId).json")
+        ioQueue.async {
+            guard let data = try? JSONEncoder().encode(lyrics) else { return }
+            try? data.write(to: dest, options: .atomic)
+        }
+    }
+
+    public func cachedLyrics(for videoId: String) -> Lyrics? {
+        let src = lyricsFolder.appendingPathComponent("\(videoId).json")
+        guard let data = try? Data(contentsOf: src) else { return nil }
+        return try? JSONDecoder().decode(Lyrics.self, from: data)
     }
 
     public var liked: [Song] { queue.sync { doc.liked } }
@@ -295,7 +321,11 @@ public final class LibraryStore: @unchecked Sendable {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(doc) else { return }
-        try? data.write(to: file, options: .atomic)
+        let snapshot = doc
+        let target = file
+        ioQueue.async {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: target, options: .atomic)
+        }
     }
 }

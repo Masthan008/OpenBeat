@@ -44,10 +44,18 @@ import java.util.concurrent.ConcurrentHashMap
 @UnstableApi
 class CarLibrary(private val context: Context) {
     /** The songs last listed under each node, for queueing a tapped song's list. */
-    private val listed = ConcurrentHashMap<String, List<Song>>()
+    private val listed: MutableMap<String, List<Song>> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, List<Song>>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Song>>?): Boolean = size > 48
+        }
+    )
 
     /** Every item handed out, so a browser can look one up again by id. */
-    private val known = ConcurrentHashMap<String, MediaItem>()
+    private val known: MutableMap<String, MediaItem> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, MediaItem>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaItem>?): Boolean = size > 500
+        }
+    )
 
     private var homeCache: Pair<Long, List<HomeShelf>>? = null
 

@@ -25,14 +25,14 @@ def prepare(commit, output):
     for key, value in {'VERSION': version, 'VERSION_CODE': str(code), 'COMMIT': commit}.items():
         template = template.replace('@' + key + '@', value)
     (output / 'fdroid').mkdir(exist_ok=True)
-    (output / 'fdroid/com.opentune.yml').write_text(template)
+    (output / 'fdroid/com.openblast.yml').write_text(template)
     (output / 'release.json').write_text(json.dumps({
-        'name': 'OpenTune', 'packageName': 'com.opentune', 'versionName': version,
+        'name': 'OpenBlast', 'packageName': 'com.openblast', 'versionName': version,
         'versionCode': code, 'sourceCommit': commit,
-        'website': 'https://justshivv.github.io/Opentune/',
-        'privacyPolicy': 'https://justshivv.github.io/Opentune/privacy/',
-        'sourceCode': 'https://github.com/justshivv/Opentune',
-        'releasePage': 'https://github.com/justshivv/Opentune/releases/latest',
+        'website': 'https://masthan008.github.io/OpenBeat/',
+        'privacyPolicy': 'https://masthan008.github.io/OpenBeat/privacy/',
+        'sourceCode': 'https://github.com/Masthan008/OpenBeat',
+        'releasePage': 'https://github.com/Masthan008/OpenBeat/releases/latest',
         'fdroidStatus': 'Submission draft; source build and scanner review required',
     }, indent=2) + '\n')
     shutil.copy(ROOT / 'docs/publishing.md', output / 'PUBLISHING.md')

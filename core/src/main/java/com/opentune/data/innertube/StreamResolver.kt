@@ -1384,17 +1384,29 @@ object StreamResolver {
      */
     private fun onSignatureSolverBroken(cause: Throwable) {
         if (signatureSolverBroken) return
-        signatureSolverBroken = true
+        signatureSolverBrokenAt = System.currentTimeMillis()
         TrackLog.w(
             TAG,
             "this NewPipe release cannot read YouTube's current player JavaScript " +
-                "(${cause.message}); ciphered formats are unavailable for the rest of this session — " +
+                "(${cause.message}); ciphered formats paused for 15m — " +
                 "signed-in device clients are the only route to an age-restricted track",
         )
     }
 
     @Volatile
-    private var signatureSolverBroken = false
+    private var signatureSolverBrokenAt: Long = 0L
+
+    private val signatureSolverBroken: Boolean
+        get() {
+            val at = signatureSolverBrokenAt
+            if (at <= 0L) return false
+            if (System.currentTimeMillis() - at < SIGNATURE_SOLVER_RETRY_MS) return true
+            signatureSolverBrokenAt = 0L
+            runCatching { YoutubeJavaScriptPlayerManager.clearAllCaches() }
+            return false
+        }
+
+    private const val SIGNATURE_SOLVER_RETRY_MS = 15 * 60 * 1000L
 
     /**
      * Transform the `n` parameter when present. If deobfuscation itself fails

@@ -531,6 +531,7 @@ class PlayerConnection(private val context: Context) {
         val jump = if (controller.shuffleModeEnabled) null else QueueTimeline.jump(tiers(controller), controller.currentMediaItemIndex, index)
         if (jump == null) {
             controller.seekToDefaultPosition(index)
+            if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
             controller.play()
             return
         }
@@ -541,6 +542,7 @@ class PlayerConnection(private val context: Context) {
             controller.replaceMediaItem(jump.target, controller.getMediaItemAt(jump.target).toSong().copy(queueTier = QueueTier.CONTEXT).toMediaItem())
         }
         controller.seekToDefaultPosition(jump.target)
+        if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
         controller.play()
     }
 
