@@ -64,6 +64,7 @@ public struct DownloadedSong: Codable, Hashable, Identifiable, Sendable {
  * app keeps them. Nothing leaves the device.
  */
 public final class LibraryStore: @unchecked Sendable {
+    private static let ioQueue = DispatchQueue(label: "opentune.library.io")
     struct Document: Codable {
         var liked: [Song] = []
         var history: [PlayRecord] = []
@@ -88,7 +89,6 @@ public final class LibraryStore: @unchecked Sendable {
 
     private let file: URL
     private let queue = DispatchQueue(label: "opentune.library")
-    private let ioQueue = DispatchQueue(label: "opentune.library.io")
     private var doc: Document
 
     /** How many plays history keeps. */
@@ -108,6 +108,8 @@ public final class LibraryStore: @unchecked Sendable {
         lyricsFolder = directory.appendingPathComponent("Lyrics", isDirectory: true)
         try? FileManager.default.createDirectory(at: downloadsFolder, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: lyricsFolder, withIntermediateDirectories: true)
+        // Finish queued writes from an earlier instance before reading the same library.
+        Self.ioQueue.sync {}
         if let data = try? Data(contentsOf: file) {
             if let d = try? JSONDecoder().decode(Document.self, from: data) {
                 doc = d
@@ -124,7 +126,7 @@ public final class LibraryStore: @unchecked Sendable {
 
     public func saveLyrics(_ lyrics: Lyrics, for videoId: String) {
         let dest = lyricsFolder.appendingPathComponent("\(videoId).json")
-        ioQueue.async {
+        Self.ioQueue.async {
             guard let data = try? JSONEncoder().encode(lyrics) else { return }
             try? data.write(to: dest, options: .atomic)
         }
@@ -323,7 +325,7 @@ public final class LibraryStore: @unchecked Sendable {
     private func save() {
         let snapshot = doc
         let target = file
-        ioQueue.async {
+        Self.ioQueue.async {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? data.write(to: target, options: .atomic)
         }
