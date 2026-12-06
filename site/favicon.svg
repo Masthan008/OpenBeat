@@ -1,10 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1c1d24"/>
-      <stop offset="100%" stop-color="#0b0c10"/>
+    <linearGradient id="studioBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A191E"/>
+      <stop offset="55%" stop-color="#111014"/>
+      <stop offset="100%" stop-color="#09090B"/>
+    </linearGradient>
+    <linearGradient id="blastAccent" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F25446"/>
+      <stop offset="100%" stop-color="#DF3E30"/>
+    </linearGradient>
+    <linearGradient id="ivoryTone" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EAE8E6"/>
     </linearGradient>
   </defs>
-  <rect width="108" height="108" rx="28" fill="url(#bg)"/>
-  <path d="M 28,58 C 28,39 39,26 54,26 C 69,26 80,39 80,58 L 75,58 C 75,42 65,31 54,31 C 43,31 33,42 33,58 Z M 24.75,52.25 A 3.25,3.25 0 0 1 31.25,52.25 L 31.25,63.75 A 3.25,3.25 0 0 1 24.75,63.75 Z M 76.75,52.25 A 3.25,3.25 0 0 1 83.25,52.25 L 83.25,63.75 A 3.25,3.25 0 0 1 76.75,63.75 Z M 37.90,49.10 A 2.10,2.10 0 0 1 42.10,49.10 L 42.10,58.90 A 2.10,2.10 0 0 1 37.90,58.90 Z M 44.75,43.25 A 2.25,2.25 0 0 1 49.25,43.25 L 49.25,64.75 A 2.25,2.25 0 0 1 44.75,64.75 Z M 51.50,37.50 A 2.50,2.50 0 0 1 56.50,37.50 L 56.50,70.50 A 2.50,2.50 0 0 1 51.50,70.50 Z M 58.75,43.25 A 2.25,2.25 0 0 1 63.25,43.25 L 63.25,64.75 A 2.25,2.25 0 0 1 58.75,64.75 Z M 65.90,49.10 A 2.10,2.10 0 0 1 70.10,49.10 L 70.10,58.90 A 2.10,2.10 0 0 1 65.90,58.90 Z" fill="#ffffff"/>
+
+  <rect width="108" height="108" rx="26" fill="url(#studioBg)"/>
+  <rect x="0.75" y="0.75" width="106.5" height="106.5" rx="25.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
+
+  <!-- Headphone architectural arch -->
+  <path d="M 25.3,54 C 25.3,35.5 37.5,25.5 54,25.5 C 70.5,25.5 82.7,35.5 82.7,54"
+        fill="none" stroke="url(#ivoryTone)" stroke-width="5.8" stroke-linecap="round"/>
+  <!-- Left & right studio ear cups -->
+  <rect x="20.8" y="49.5" width="9.0" height="24.0" rx="4.5" fill="url(#ivoryTone)"/>
+  <rect x="78.2" y="49.5" width="9.0" height="24.0" rx="4.5" fill="url(#ivoryTone)"/>
+  <!-- Symmetrical 5-bar acoustic core -->
+  <rect x="35.8" y="53.5" width="4.4" height="15.0" rx="2.2" fill="#FFFFFF" opacity="0.72"/>
+  <rect x="43.4" y="48.5" width="4.8" height="25.0" rx="2.4" fill="url(#ivoryTone)"/>
+  <rect x="51.4" y="42.5" width="5.2" height="37.0" rx="2.6" fill="url(#blastAccent)"/>
+  <rect x="59.8" y="48.5" width="4.8" height="25.0" rx="2.4" fill="url(#ivoryTone)"/>
+  <rect x="67.8" y="53.5" width="4.4" height="15.0" rx="2.2" fill="#FFFFFF" opacity="0.72"/>
+
 </svg>
