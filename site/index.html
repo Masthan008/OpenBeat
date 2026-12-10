@@ -506,6 +506,67 @@ h3 { font-size: clamp(27px, 2.6vw, 34px); line-height: 1; font-weight: 750; font
 .screens.pinned .rail { margin-inline: 0; will-change: transform; }
 .screens.pinned .rail figure { will-change: transform; }
 
+/* ---------- NepTune-style looks rail & showcase trio ---------- */
+.showcase-band { padding-block: clamp(72px, 9vw, 128px); }
+.showcase-band .wrap { max-width: 1220px; }
+.showcase-sub { margin-top: clamp(72px, 9vw, 118px); }
+.looks-head { max-width: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap; margin-bottom: clamp(28px, 4vw, 48px); }
+.looks-head h2, .showcase-sub .head h2 { margin-bottom: 12px; }
+.looks-head p, .showcase-sub .head p { color: var(--muted); font-size: clamp(17px, 1.4vw, 19px); max-width: 48ch; }
+.showcase-sub .head { margin-bottom: clamp(32px, 4.5vw, 54px); display: grid; gap: 12px; }
+.rail-nav { display: flex; gap: 8px; flex: none; }
+.looks-btn {
+  appearance: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--line); background: color-mix(in oklab, var(--snow) 7%, transparent);
+  color: var(--muted); cursor: pointer;
+  transition: background-color .2s, color .2s, border-color .2s, opacity .2s, transform .2s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .looks-btn:hover { background: color-mix(in oklab, var(--snow) 14%, transparent); border-color: rgba(255,255,255,.32); color: var(--fg); transform: translateY(-1px); }
+}
+.looks-btn:active { background: color-mix(in oklab, var(--snow) 14%, transparent); color: var(--fg); transform: scale(.95); }
+.looks-btn[disabled] { opacity: .32; pointer-events: none; }
+.looks {
+  display: flex; gap: clamp(14px, 2vw, 26px); overflow-x: auto; overscroll-behavior-inline: contain;
+  margin: 0; scrollbar-width: none; cursor: grab;
+  padding: 8px max(var(--gutter), calc((100% - 1220px) / 2)) 28px;
+  scroll-padding-inline: max(var(--gutter), calc((100% - 1220px) / 2));
+}
+.looks::-webkit-scrollbar { display: none; }
+.looks figure { flex: none; width: clamp(200px, 23vw, 286px); }
+.looks figure, .trio figure { margin: 0; }
+.looks.dragging { user-select: none; cursor: grabbing; }
+.looks.dragging * { pointer-events: none; }
+.looks img { -webkit-user-drag: none; }
+.screen-frame {
+  border-radius: clamp(26px, 3vw, 38px); overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.13), 0 40px 80px -30px rgba(0,0,0,.9);
+  background: var(--night-2); transition: transform .55s var(--ease), box-shadow .55s var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .looks figure:hover .screen-frame, .trio figure:hover .screen-frame {
+    transform: translateY(-6px);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 48px 90px -28px rgba(0,0,0,.96);
+  }
+}
+.screen-frame img { width: 100%; height: auto; aspect-ratio: 640 / 1387; object-fit: cover; display: block; }
+.looks figcaption, .trio figcaption { margin-top: 16px; font-size: 14.5px; color: var(--muted); line-height: 1.5; }
+.looks figcaption b, .trio figcaption b { display: block; font-size: 17px; font-weight: 650; color: var(--fg); margin-bottom: 4px; letter-spacing: -0.01em; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: space-between; gap: clamp(16px, 3vw, 44px); align-items: start; }
+.trio figcaption { max-width: 30ch; }
+@media (max-width: 760px) {
+  .trio { grid-template-columns: minmax(0, 1fr); gap: 40px; max-width: 520px; }
+  .trio figure { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+  .trio figcaption { margin: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal { animation: ot-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 32%; }
+    @keyframes ot-reveal { from { opacity: 0; transform: translateY(30px); } }
+    .looks figure, .trio figure { animation: ot-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+  }
+}
+
 
 /* ---------- activity ---------- */
 .rule-top { border-top: 1px solid var(--line); }
@@ -1090,6 +1151,7 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
       <span class="nav-drop" id="nav-drop" aria-hidden="true"></span>
       <a href="#live">Features</a>
       <a href="#colour">Colour</a>
+      <a href="#looks">Showcase</a>
       <a href="#screens">Screens</a>
       <a href="#everywhere">Platforms</a>
       <a href="#releases">Releases</a>
@@ -1377,6 +1439,47 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
       </div>
     </div>
   </section>
+
+  <div class="showcase-band t-night">
+    <section id="looks" aria-labelledby="looks-title">
+      <div class="wrap">
+        <div class="looks-head reveal">
+          <div>
+            <h2 id="looks-title">A player that's yours.</h2>
+            <p>Eight layouts, from a full-screen cover to cassette and a glowing halo, with backgrounds drawn from the art.</p>
+          </div>
+          <div class="rail-nav">
+            <button type="button" class="looks-btn" id="looksPrev" aria-label="Scroll layouts back" aria-controls="looksRail" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="m10.8 12l3.9 3.9q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-4.6-4.6q-.15-.15-.212-.325T8.425 12t.063-.375t.212-.325l4.6-4.6q.275-.275.7-.275t.7.275t.275.7t-.275.7z"/></svg></button>
+            <button type="button" class="looks-btn" id="looksNext" aria-label="Scroll layouts forward" aria-controls="looksRail"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path fill="currentColor" d="M12.6 12L8.7 8.1q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l4.6 4.6q.15.15.213.325t.062.375t-.062.375t-.213.325l-4.6 4.6q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7z"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="looks" id="looksRail" tabindex="0" role="group" aria-label="Player layouts, scroll sideways for more">
+        <figure><div class="screen-frame"><img src="img/app/applemusic.webp" width="640" height="1387" loading="lazy" alt="Apple Music inspired player with the cover filling the screen over controls."></div><figcaption><b>Apple Music inspired</b>The art, edge to edge</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/classic.webp" width="640" height="1387" loading="lazy" alt="Classic player with a square cover over title and controls."></div><figcaption><b>Classic</b>Cover, title, controls</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/vinyl.webp" width="640" height="1387" loading="lazy" alt="Vinyl player showing the cover as a turning record."></div><figcaption><b>Vinyl</b>The cover as a turning record</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/lyrics.webp" width="640" height="1387" loading="lazy" alt="Lyrics-first player with synced lyrics across the screen."></div><figcaption><b>Lyrics first</b>The words take the screen</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/minimal.webp" width="640" height="1387" loading="lazy" alt="Minimal player showing cover, title, seek bar and controls."></div><figcaption><b>Minimal</b>Just the essentials</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/cassette.webp" width="640" height="1387" loading="lazy" alt="Cassette player with turning tape reels."></div><figcaption><b>Cassette</b>Reels that turn as it plays</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/halo.webp" width="640" height="1387" loading="lazy" alt="Halo player with a round cover ringed by light."></div><figcaption><b>Halo</b>A ring that moves with the music</figcaption></figure>
+        <figure><div class="screen-frame"><img src="img/app/polaroid.webp" width="640" height="1387" loading="lazy" alt="Polaroid player displaying the cover as a tilted photo."></div><figcaption><b>Polaroid</b>The cover as a photo</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="showcase-sub" id="more" aria-labelledby="more-title">
+      <div class="wrap">
+        <div class="head reveal">
+          <h2 id="more-title">Everything you listen to, in one app.</h2>
+          <p>Music, radio and podcasts, alone or with friends.</p>
+        </div>
+        <div class="trio">
+          <figure><div class="screen-frame"><img src="img/app/together.webp" width="640" height="1387" loading="lazy" alt="A Listen together room with its room code, listeners, and the song playing."></div><figcaption><b>Listen together</b>Share a room code and friends hear the same second of the same song, kept in step over an encrypted connection.</figcaption></figure>
+          <figure><div class="screen-frame"><img src="img/app/radio.webp" width="640" height="1387" loading="lazy" alt="Live radio stations near you with distance, format, and bitrate."></div><figcaption><b>Live radio near you</b>More than 50,000 stations, sorted by distance, with each stream's format and bitrate.</figcaption></figure>
+          <figure><div class="screen-frame"><img src="img/app/podcasts.webp" width="640" height="1387" loading="lazy" alt="Podcasts page showing followed shows and latest episodes."></div><figcaption><b>Podcasts &amp; replay</b>Follow shows cleanly, pick up an episode where you stopped, and revisit what you played most.</figcaption></figure>
+        </div>
+      </div>
+    </section>
+  </div>
 
   <section class="block screens t-light" id="screens">
     <div class="wrap">
@@ -2881,6 +2984,73 @@ updateHeaderHeight();
   }
   tick();
   setInterval(tick, 1000);
+})();
+
+// Looks horizontal rail controls: card-pitch stepping buttons and mouse drag-to-scroll
+(function initLooksRail() {
+  var rail = document.getElementById('looksRail');
+  if (!rail) return;
+  var prev = document.getElementById('looksPrev'), next = document.getElementById('looksNext');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  rail.scrollLeft = 0;
+
+  function maxScroll() { return Math.max(0, rail.scrollWidth - rail.clientWidth); }
+  function sync() {
+    if (!prev || !next) return;
+    prev.disabled = rail.scrollLeft <= 1;
+    next.disabled = rail.scrollLeft >= maxScroll() - 1;
+  }
+  function pitch() {
+    var figs = rail.children;
+    if (figs.length < 2) return 0;
+    return figs[1].offsetLeft - figs[0].offsetLeft;
+  }
+  function step(dir) {
+    var p = pitch();
+    if (!p) return;
+    var target = Math.round((rail.scrollLeft + dir * 2 * p) / p) * p;
+    target = Math.max(0, Math.min(maxScroll(), target));
+    rail.scrollTo({ left: target, behavior: reduce ? 'auto' : 'smooth' });
+  }
+  if (prev && next) {
+    prev.addEventListener('click', function () { step(-1); });
+    next.addEventListener('click', function () { step(1); });
+    rail.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    window.addEventListener('load', sync);
+    sync();
+  }
+
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  var down = false, dragging = false, startX = 0, startScroll = 0;
+  rail.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  rail.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    down = true; dragging = false;
+    startX = e.clientX; startScroll = rail.scrollLeft;
+    rail.classList.add('dragging');
+  });
+  rail.addEventListener('pointermove', function (e) {
+    if (!down) return;
+    var dx = e.clientX - startX;
+    if (!dragging && Math.abs(dx) > 4) {
+      dragging = true;
+      try { rail.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    if (dragging) {
+      e.preventDefault();
+      rail.scrollLeft = startScroll - dx;
+    }
+  });
+  function end() {
+    if (!down) return;
+    down = false; dragging = false;
+    rail.classList.remove('dragging');
+    sync();
+  }
+  rail.addEventListener('pointerup', end);
+  rail.addEventListener('pointercancel', end);
 })();
 </script>
 </body>
