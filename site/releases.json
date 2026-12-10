@@ -41,6 +41,51 @@
         "size": 35124083
       },
       {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-desktop-SHA256SUMS.txt",
+        "name": "OpenBlast-v2.0.2.7-desktop-SHA256SUMS.txt",
+        "size": 729
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-linux-amd64.deb",
+        "name": "OpenBlast-v2.0.2.7-linux-amd64.deb",
+        "size": 180670524
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-linux-amd64.deb.sha256",
+        "name": "OpenBlast-v2.0.2.7-linux-amd64.deb.sha256",
+        "size": 101
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-linux-x86_64.AppImage",
+        "name": "OpenBlast-v2.0.2.7-linux-x86_64.AppImage",
+        "size": 193710584
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-linux-x86_64.AppImage.sha256",
+        "name": "OpenBlast-v2.0.2.7-linux-x86_64.AppImage.sha256",
+        "size": 107
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-linux-x86_64.rpm",
+        "name": "OpenBlast-v2.0.2.7-linux-x86_64.rpm",
+        "size": 180710618
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-linux-x86_64.rpm.sha256",
+        "name": "OpenBlast-v2.0.2.7-linux-x86_64.rpm.sha256",
+        "size": 102
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-macos-arm64.dmg",
+        "name": "OpenBlast-v2.0.2.7-macos-arm64.dmg",
+        "size": 204282814
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-macos-arm64.dmg.sha256",
+        "name": "OpenBlast-v2.0.2.7-macos-arm64.dmg.sha256",
+        "size": 101
+      },
+      {
         "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-universal.apk",
         "name": "OpenBlast-v2.0.2.7-universal.apk",
         "size": 85559940
@@ -49,6 +94,36 @@
         "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-wear-release.apk",
         "name": "OpenBlast-v2.0.2.7-wear-release.apk",
         "size": 28852508
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-windows-x64-portable.zip",
+        "name": "OpenBlast-v2.0.2.7-windows-x64-portable.zip",
+        "size": 195945029
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-windows-x64-portable.zip.sha256",
+        "name": "OpenBlast-v2.0.2.7-windows-x64-portable.zip.sha256",
+        "size": 110
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-windows-x64-setup.exe",
+        "name": "OpenBlast-v2.0.2.7-windows-x64-setup.exe",
+        "size": 197295104
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-windows-x64-setup.exe.sha256",
+        "name": "OpenBlast-v2.0.2.7-windows-x64-setup.exe.sha256",
+        "size": 107
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-windows-x64.msi",
+        "name": "OpenBlast-v2.0.2.7-windows-x64.msi",
+        "size": 196616552
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-windows-x64.msi.sha256",
+        "name": "OpenBlast-v2.0.2.7-windows-x64.msi.sha256",
+        "size": 101
       },
       {
         "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-x86_64.apk",
