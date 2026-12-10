@@ -152,7 +152,7 @@ internal const val MIN_PICKS = 1
  * [WelcomeLanguage]); artists to follow, where each pick brings in more like it
  * (see [ArtistChain]), which seed Home's first picks and mixes; the theme and
  * glass, with a live preview of the dock and mini player; an optional YouTube
- * Music sign-in; and an invitation to star the project or join its Discord.
+ * Music sign-in; and an invitation to star the project on GitHub or visit OpenBlast's website.
  * Back goes a step back. Every choice goes through the app's own settings,
  * follows and sign-in, so the same things can be changed later in Settings.
  */

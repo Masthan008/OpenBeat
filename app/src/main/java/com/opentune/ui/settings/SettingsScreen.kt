@@ -556,7 +556,6 @@ private fun settingsSections(
     var update by remember { mutableStateOf<UpdateCheck.Release?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     var checkingUpdates by remember { mutableStateOf(false) }
-    var supportDialog by remember { mutableStateOf(false) }
     var contributorsOpen by remember { mutableStateOf(false) }
     val pendingUpdate by UpdateCheck.pending.collectAsState()
     var updateBytes by remember { mutableStateOf(0L) }
@@ -703,7 +702,6 @@ private fun settingsSections(
         com.opentune.ui.components.WhatsNew.since(null, BuildConfig.VERSION_NAME, BuildConfig.CHANGELOG),
         BuildConfig.VERSION_NAME, onDismiss = { showWhatsNew = false },
     )
-    if (supportDialog) com.opentune.ui.components.SupportDialog(onDismiss = { supportDialog = false })
     if (contributorsOpen) ContributorsDialog(onDismiss = { contributorsOpen = false })
     if (followedDialog) FollowedArtistsDialog(onDismiss = { followedDialog = false })
     if (hiddenDialog) HiddenDialog(onDismiss = { hiddenDialog = false })
@@ -2478,12 +2476,13 @@ private fun settingsSections(
                         icon = ImageVector.vectorResource(AppIcons.Info),
                     )
                 },
-                Entry("OpenBlast community", "github discord community addons developer") { CommunityBanner() },
                 Entry("Contributors", "contributors github community helpers developers") {
                     NavRow("Contributors", { contributorsOpen = true }, summary = "The people who pitch in with fixes and improvements", icon = ImageVector.vectorResource(AppIcons.People))
                 },
-                Entry("Support OpenBlast", "donate upi pay money tip support developer") {
-                    NavRow("Support OpenBlast", { supportDialog = true }, summary = "A small thank-you helps keep OpenBlast going", icon = ImageVector.vectorResource(AppIcons.Favorite))
+                Entry("Support OpenBlast", "contribute help support github developer") {
+                    NavRow("Support OpenBlast", {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, com.opentune.ui.components.Support.REPO.toUri())) }
+                    }, summary = "Contribute, report issues, or help OpenBlast grow", icon = ImageVector.vectorResource(AppIcons.Favorite))
                 },
                 Entry("Star on GitHub", "star github rate like") {
                     NavRow("Star on GitHub", {
@@ -2495,12 +2494,20 @@ private fun settingsSections(
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, links.github.toUri())) }
                     }, summary = links.github.removePrefix("https://").trimEnd('/') + " · GPL v3", icon = ImageVector.vectorResource(AppIcons.Code))
                 },
-            ) + followEntries(links, context) + listOf(
+                Entry("Website", "website homepage openbeat openblast") {
+                    val website = links.website ?: com.opentune.ui.components.Support.WEBSITE
+                    NavRow("Website", {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, website.toUri())) }
+                    }, summary = website.removePrefix("https://").removePrefix("www.").trimEnd('/'), icon = ImageVector.vectorResource(AppIcons.Public))
+                },
+                Entry("Privacy policy", "privacy policy legal") {
+                    val privacy = links.privacy ?: com.opentune.ui.components.Support.PRIVACY
+                    NavRow("Privacy policy", {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, privacy.toUri())) }
+                    }, summary = privacy.removePrefix("https://").removePrefix("www.").trimEnd('/'), icon = ImageVector.vectorResource(AppIcons.Lock))
+                },
                 Entry("Masthan008", "github developer creator masthan") {
                     DeveloperCard("Masthan Valli (@Masthan008)", "https://avatars.githubusercontent.com/u/103884727?v=4", "https://github.com/Masthan008")
-                },
-                Entry("aerluc", "github developer aerluc") {
-                    DeveloperCard("aerluc", "https://avatars.githubusercontent.com/u/122277259?v=4", "https://github.com/aerluc")
                 },
                 Entry("Export diagnostics", "log share troubleshooting bug report") {
                     NavRow("Export diagnostics", {
@@ -2520,29 +2527,6 @@ private fun settingsSections(
         ),
     )
 }
-
-/**
- * The website, the project's social accounts, a donation page and the privacy policy, as
- * the dashboard last set them: a row for each one that's set, none for the rest, so a link
- * added, changed or removed there shows here without an update.
- */
-private fun followEntries(links: com.opentune.data.config.AppConfig, context: Context): List<Entry> {
-    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-    fun shown(url: String) = url.removePrefix("https://").removePrefix("www.").trimEnd('/')
-    val named = listOfNotNull(
-        links.website?.let { Triple("Website", it, AppIcons.Public) },
-    ) + links.socials.map { (key, url) -> Triple(SOCIAL_NAMES[key] ?: key, url, AppIcons.OpenInNew) } + listOfNotNull(
-        links.donate?.let { Triple("Donate", it, AppIcons.Favorite) },
-        links.privacy?.let { Triple("Privacy policy", it, AppIcons.Lock) },
-    )
-    return named.map { (name, url, icon) ->
-        Entry(name, "follow social link $name website community") {
-            NavRow(name, { open(url) }, summary = shown(url), icon = ImageVector.vectorResource(icon))
-        }
-    }
-}
-
-private val SOCIAL_NAMES = mapOf("x" to "X", "instagram" to "Instagram", "youtube" to "YouTube", "telegram" to "Telegram", "reddit" to "Reddit")
 
 private fun outputSummary(context: Context, float: Boolean): String {
     val am = context.getSystemService(AudioManager::class.java)

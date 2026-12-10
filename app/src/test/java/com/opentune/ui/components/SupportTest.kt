@@ -6,12 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SupportTest {
-    @Test fun buildsAUpiLinkWithTheAmountFilledIn() {
-        assertEquals(
-            "upi://pay?pa=whoosthis@axl&pn=OpenBlast&am=99.00&cu=INR&tn=Support%20OpenBlast",
-            Support.upiLink(99.0),
-        )
-        assertEquals("upi://pay?pa=whoosthis@axl&pn=OpenBlast&am=12.50&cu=INR&tn=Support%20OpenBlast", Support.upiLink(12.5))
+    @Test fun repoPointsToOpenBlast() {
+        assertEquals("https://github.com/Masthan008/OpenBeat", Support.REPO)
+        assertEquals("https://openbeat-site.vercel.app/", Support.WEBSITE)
     }
 
     private fun days(value: Long) = java.util.concurrent.TimeUnit.DAYS.toMillis(value)
@@ -24,10 +21,6 @@ class SupportTest {
         assertFalse(Support.shouldAsk(false, 40, days(100), days(129)))
         assertTrue(Support.shouldAsk(false, 40, days(100), days(130)))
         assertFalse(Support.shouldAsk(false, 40, days(100), days(99)))
-    }
-    @Test fun discordInviteWaitsForTenDaysOfUse() {
-        assertFalse(Support.shouldAsk(false, 9, 0, days(100), Support.Invite.DISCORD.daysBefore))
-        assertTrue(Support.shouldAsk(false, 10, 0, days(100), Support.Invite.DISCORD.daysBefore))
     }
     @Test fun optOutIsPermanent() {
         assertFalse(Support.shouldAsk(true, 400, days(100), days(500)))

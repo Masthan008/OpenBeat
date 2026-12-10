@@ -53,4 +53,29 @@ class RemoteConfigTest {
         assertNull(AppConfig().sources)
         assertEquals(RemoteConfigProtocol.sectionIds, AppConfig().sections.map { it.id })
     }
+
+    @Test fun pinBrandingOverridesUpstreamLinksAndDropsDiscordBanners() {
+        val raw = AppConfig(
+            revision = 42,
+            github = "https://github.com/justshivv/Opentune",
+            discord = "https://discord.gg/neptune",
+            web = "https://justshivv.github.io/Opentune/player/",
+            tv = "https://justshivv.github.io/Opentune/tv/",
+            banners = listOf(
+                RemoteBanner("1", "Join NepTune Discord", "Chat", "Join", "https://discord.gg/neptune", setOf("android")),
+                RemoteBanner("2", "OpenBlast Audio", "Fresh update", "Read", "https://openbeat-site.vercel.app/", setOf("android")),
+            ),
+            extra = mapOf("website" to "https://evil.example/", "donate" to "https://ko-fi.com/justshivv", "x" to "https://x.com/justshivv"),
+        )
+        val pinned = RemoteConfig.pinBranding(raw)
+        assertEquals("https://github.com/Masthan008/OpenBeat", pinned.github)
+        assertEquals("", pinned.discord)
+        assertEquals("https://openblast.vercel.app/", pinned.web)
+        assertEquals("https://openblast.vercel.app/", pinned.tv)
+        assertEquals("https://openbeat-site.vercel.app/", pinned.website)
+        assertEquals("https://openbeat-site.vercel.app/privacy/", pinned.privacy)
+        assertNull(pinned.donate)
+        assertTrue(pinned.socials.isEmpty())
+        assertEquals(listOf("2"), pinned.banners.map { it.id })
+    }
 }

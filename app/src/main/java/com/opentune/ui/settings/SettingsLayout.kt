@@ -161,8 +161,8 @@ internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
         "about", "About", "Source code, community, help and privacy", AppIcons.Info,
         listOf(
-            "Developers" to listOf("Masthan008", "aerluc"),
-            "Community" to listOf("OpenBlast community", "Contributors", "Source code", "Star on GitHub", "Support OpenBlast"),
+            "Developers" to listOf("Masthan008"),
+            "Community" to listOf("Contributors", "Source code", "Star on GitHub", "Support OpenBlast", "Website", "Privacy policy"),
             "Help" to listOf("Show the welcome again", "Export diagnostics"),
             "Privacy" to listOf("Count this phone in usage numbers"),
         ),

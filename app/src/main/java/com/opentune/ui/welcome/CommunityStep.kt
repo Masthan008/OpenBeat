@@ -42,22 +42,19 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.opentune.ui.components.Support
 import com.opentune.ui.components.glass
-import com.opentune.ui.settings.DISCORD_BLURPLE
-import com.opentune.ui.settings.discordLogo
 import com.opentune.ui.settings.githubLogo
 import com.opentune.ui.theme.AppIcons
 import com.opentune.ui.theme.Icon
 import com.opentune.ui.theme.Text
 
-/** The project's two front doors, as the remote config names them when they're opened. */
+/** OpenBlast's project doors for listeners who want to explore or pitch in. */
 internal object CommunityLinks {
-    /** OpenTune on GitHub, read when opened so a link changed from the dashboard is followed. */
     val github: String get() = Support.REPO
-    val discord: String get() = Support.DISCORD
+    val website: String get() = Support.WEBSITE
 
     fun intent(url: String): Intent = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
 
-    /** Opens [url] in the browser, or Discord's app for its invites; false when nothing here can. */
+    /** Opens [url] in the browser; false when nothing here can. */
     fun open(context: Context, url: String): Boolean = try {
         context.startActivity(intent(url))
         true
@@ -72,7 +69,7 @@ internal object CommunityLinks {
 }
 
 /**
- * The last step: an invitation to star OpenTune on GitHub and to join its Discord.
+ * The last step: an invitation to star OpenBlast on GitHub or visit the official website.
  * Each only opens the link; nothing is done on anyone's account, and both are optional.
  */
 @Composable
@@ -97,12 +94,12 @@ internal fun CommunityStep(reduceMotion: Boolean) {
                     context = context,
                 )
                 CommunityCard(
-                    logo = discordLogo,
-                    accent = DISCORD_BLURPLE,
-                    onAccent = Color.White,
-                    title = "Join the Discord",
-                    line = "Talk to other listeners, report bugs and hear about new features first.",
-                    url = { CommunityLinks.discord },
+                    logo = ImageVector.vectorResource(AppIcons.Public),
+                    accent = MaterialTheme.colorScheme.primary,
+                    onAccent = MaterialTheme.colorScheme.onPrimary,
+                    title = "OpenBlast Website",
+                    line = "Release notes, desktop and TV downloads, contributors and documentation.",
+                    url = { CommunityLinks.website },
                     reduceMotion = reduceMotion,
                     context = context,
                 )

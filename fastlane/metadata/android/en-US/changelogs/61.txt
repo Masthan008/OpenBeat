@@ -1,0 +1,3 @@
+- OpenBlast Opening Animation & Share Cards: Updated the opening animation, track recognition icon, and share card mark to display OpenBlast's brand emblem cleanly.
+- OpenBlast Onboarding, Invites & About Cleanup: Removed upstream NepTune Discord invites, third-party developer credits, and upstream support links; all GitHub, Source Code, Star on GitHub, Support, Website, and Privacy Policy links now point strictly to Masthan008/OpenBeat and OpenBlast's official website.
+- Official Website Release Sync: Fixed combined release filtering and Pages workflow deployment so the latest Android, Android TV, Wear OS, iOS, and Desktop builds stay synced automatically.

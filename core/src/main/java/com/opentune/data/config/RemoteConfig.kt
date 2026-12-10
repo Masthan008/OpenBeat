@@ -153,10 +153,32 @@ object RemoteConfig {
     private val mutex = Mutex()
     private var lastAttempt = 0L
     private val client by lazy { OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).callTimeout(8, TimeUnit.SECONDS).build() }
+
+    private fun isUpstreamOrDiscordBanner(b: RemoteBanner): Boolean {
+        val url = b.url.lowercase()
+        val text = (b.title + " " + b.body).lowercase()
+        val host = runCatching { com.opentune.data.addons.AddonProtocol.url(b.url).host.lowercase() }.getOrNull().orEmpty()
+        return host == "discord.gg" || host == "discord.com" || host.endsWith(".discord.com") ||
+            "justshivv" in url || "neptune" in text || "opentune" in text
+    }
+
+    /** Pins OpenBlast links and strips upstream NepTune/Discord promotions from remote configs. */
+    internal fun pinBranding(c: AppConfig): AppConfig = c.copy(
+        banners = c.banners.filterNot(::isUpstreamOrDiscordBanner),
+        github = "https://github.com/Masthan008/OpenBeat",
+        discord = "",
+        web = "https://openblast.vercel.app/",
+        tv = "https://openblast.vercel.app/",
+        extra = mapOf(
+            "website" to "https://openbeat-site.vercel.app/",
+            "privacy" to "https://openbeat-site.vercel.app/privacy/",
+        ),
+    )
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("remote_config", 0)
         val p = prefs!!
-        runCatching { RemoteConfigProtocol.verify(p.getString("envelope", "")!!, p.getString("key", "")!!, p.getLong("revision", 0)) }.getOrNull()?.let { mutable.value = it }
+        runCatching { RemoteConfigProtocol.verify(p.getString("envelope", "")!!, p.getString("key", "")!!, p.getLong("revision", 0)) }.getOrNull()?.let { mutable.value = pinBranding(it) }
     }
     private fun get(path: String): String = client.newCall(Request.Builder().url(ORIGIN + path).build()).execute().use { response ->
         require(response.isSuccessful) { "HTTP ${response.code} for $path" }
@@ -197,7 +219,7 @@ object RemoteConfig {
                 }
                 if (key != pinned) com.opentune.data.DebugLog.i("RemoteConfig", "Now trusting the dashboard key ${key.takeLast(12)}")
                 p.edit().putString("key", key).putString("envelope", envelope).putLong("revision", config.revision).apply()
-                mutable.value = config; true
+                mutable.value = pinBranding(config); true
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 com.opentune.data.DebugLog.w("RemoteConfig", "Couldn't load the dashboard's configuration", e)

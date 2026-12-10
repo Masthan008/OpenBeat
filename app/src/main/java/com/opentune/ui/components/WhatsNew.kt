@@ -86,6 +86,11 @@ object WhatsNew {
 
     /** Newest first. Add the coming version's notes at the top when releasing. */
     val NOTES: List<Pair<String, List<Note>>> = listOf(
+        "2.0.2.7" to listOf(
+            Note(Icons.Rounded.Waves, "OpenBlast Opening Reveal & Share Branding", "Updated the app opening animation, track recognition icon, and share cards to render the OpenBlast mark seamlessly."),
+            Note(Icons.Rounded.Favorite, "Clean About, Onboarding & Invite Flow", "Pinned all About, Source Code, Star on GitHub, and Support links to the official Masthan008/OpenBeat repository and OpenBlast website with no upstream Discord prompts or third-party developer credits."),
+            Note(Icons.Rounded.NewReleases, "Website Release Sync & Zero-Emoji Polish", "Fixed platform release filtering so Android, Android TV, Wear OS, iOS, and Desktop releases sync properly on the official website."),
+        ),
         "2.0.2.6" to listOf(
             Note(Icons.Rounded.Waves, "Ringtones and previews without downloading first", "Set or preview any song or custom clip directly from More > Set as ringtone. Works on streamed, downloaded WebM/MP3/AAC, and local tracks with automatic AAC conversion and reliable system sound saving."),
             Note(Icons.Rounded.Tv, "Dedicated Android TV Edition", "Standalone Leanback TV app built for remote navigation, D-pad browsing, ambient visuals, phone QR pairing, and voice search."),

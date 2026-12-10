@@ -30,11 +30,10 @@ jobs:
   deploy:
     # Also honor merge-only commits when Release/iOS completion triggers this workflow.
     if: >-
-      ${{ !contains(github.event.head_commit.message, '[skip deploy]') &&
+      ${{ (github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip deploy]')) &&
       (github.event_name != 'workflow_run' ||
         ((github.event.workflow_run.head_branch == 'main' || startsWith(github.event.workflow_run.head_branch, 'v')) &&
-         github.event.workflow_run.conclusion == 'success' &&
-         !contains(github.event.workflow_run.head_commit.message, '[skip deploy]'))) }}
+         github.event.workflow_run.conclusion == 'success')) }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
