@@ -37,7 +37,6 @@ node_modules/
 /web/extension/.wxt/
 /web/extension/.output/
 /web/extension/public/icon/
-/web/fixtures/
 
 # Design-check hook cache
 .impeccable/

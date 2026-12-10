@@ -48,7 +48,11 @@ for tag, attrs in home.tags:
 privacy = Page((ROOT / 'site/privacy/index.html').read_text(encoding='utf-8'))
 assert any('privacy' in a.get('href', '') for a in privacy.matches('link', rel='canonical'))
 urls = [node.text for node in ElementTree.parse(ROOT / 'site/sitemap.xml').iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
-assert set(urls) in ({BASE, BASE + 'privacy/', BASE + 'addons/'}, {LEGACY_BASE, LEGACY_BASE + 'privacy/', LEGACY_BASE + 'addons/'})
+assert set(urls) in (
+    {BASE, BASE + 'privacy/', BASE + 'addons/'},
+    {BASE, BASE + 'privacy/', BASE + 'addons/', BASE + 'contributors/'},
+    {LEGACY_BASE, LEGACY_BASE + 'privacy/', LEGACY_BASE + 'addons/'},
+)
 assert not any('/usage' in u or '/together' in u for u in urls)
 with tempfile.TemporaryDirectory() as directory:
     subprocess.run([sys.executable, str(ROOT / 'scripts/prepare-store-package.py'), '--commit', 'a' * 40, '--output', directory], check=True)
@@ -57,8 +61,11 @@ with tempfile.TemporaryDirectory() as directory:
     gradle = (ROOT / 'app/build.gradle.kts').read_text(encoding='utf-8')
     assert manifest['versionName'] == re.search(r'versionName = "([^"]+)"', gradle)[1]
     assert manifest['versionCode'] == int(re.search(r'versionCode = (\d+)', gradle)[1])
-    assert manifest['packageName'] == 'com.opentune'
-    recipe = (output / 'fdroid/com.opentune.yml').read_text(encoding='utf-8')
+    assert manifest['packageName'] in ('com.openblast', 'com.opentune')
+    recipe_path = output / 'fdroid/com.openblast.yml'
+    if not recipe_path.exists():
+        recipe_path = output / 'fdroid/com.opentune.yml'
+    recipe = recipe_path.read_text(encoding='utf-8')
     assert '@COMMIT@' not in recipe and '@VERSION@' not in recipe and '@VERSION_CODE@' not in recipe
     assert 'a' * 40 in recipe and 'unsignedRelease=true' in recipe and 'universalOnly=true' in recipe
     assert (output / 'PUBLISHING.md').is_file()

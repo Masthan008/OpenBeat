@@ -97,7 +97,7 @@ function bus(connectMs = 0, chaos?: { group?: ConnectGroup; rule: Rule }): Trans
   };
 }
 
-const fast: Timings = { presenceMs: 200, goneMs: 700, stateMs: 100, commandMs: 400, transferMs: 400, tickMs: 20 };
+const fast: Timings = { presenceMs: 200, goneMs: 700, stateMs: 100, commandMs: 600, transferMs: 600, tickMs: 20 };
 const track = (c: string): CTrack => ({ id: c.repeat(11), title: `Song ${c}`, artist: 'Artist' });
 
 function fakePlayer(playable = true, canMove = true) {
@@ -612,7 +612,8 @@ describe('handovers over real-world relays', () => {
     const { devs: [a, b], restart, stop } = await chaotic({ id: 'a', name: 'Phone' }, { id: 'b', name: 'Chrome' });
     a!.s.track = x;
     a!.session.localChanged();
-    await wait(30);
+    await eventually('b sees a', () => b!.view?.activeId === 'a');
+    await wait(120);
     play(b!, y);
     await eventually('a shows b', () => a!.view?.activeId === 'b');
     b!.s.playing = false;

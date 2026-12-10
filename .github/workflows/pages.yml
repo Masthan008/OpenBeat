@@ -18,7 +18,7 @@ on:
   # Also honor Electron desktop builds when tagging releases.
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -67,8 +67,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/releases?per_page=10" \
-            --jq '[.[] | select((.draft or .prerelease) | not) | {tag_name, name, published_at, html_url, assets: [.assets[] | {name, size, browser_download_url}]}]' > releases.raw.json
+          gh api "repos/${{ github.repository }}/releases?per_page=20" \
+            --jq '[.[] | select((.draft | not) and ((.prerelease | not) or (.tag_name | test("-ios$")) or .tag_name == "ios")) | {tag_name, name, published_at, html_url, prerelease, assets: [.assets[] | {name, size, browser_download_url}]}]' > releases.raw.json
           # Each release's own changelog lines, read from the tag it was built from.
           echo '{}' > notes.json
           for tag in $(jq -r '.[].tag_name' releases.raw.json); do
@@ -89,13 +89,26 @@ jobs:
         run: |
           mkdir -p site/ios
           cp ios/OpenTune/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png site/ios/icon.png
-          if ! gh api "repos/${{ github.repository }}/releases/tags/ios" > ios-release.json 2>/dev/null; then
-            echo "No iOS build published yet"; rm -f ios-release.json; exit 0
+          gh api "repos/${{ github.repository }}/releases?per_page=20" \
+            --jq '[.[] | select((.draft | not) and (.tag_name == "ios" or (.tag_name | test("-ios$"))))] | .[0:6]' > ios-releases.json 2>/dev/null || echo '[]' > ios-releases.json
+          if [ "$(jq length ios-releases.json)" -eq 0 ]; then
+            echo "No iOS build published yet"; rm -f ios-releases.json; exit 0
           fi
           base="https://openbeat-site.vercel.app"
           jq --arg base "$base" '
-            (.assets | map(select(.name == "OpenBlast-iOS.ipa" or .name == "OpenTune-iOS.ipa" or (.name | endswith(".ipa")))) | first) as $ipa
-            | if $ipa == null then empty else
+            [ .[] |
+              (.assets | map(select(.name == "OpenBlast-iOS.ipa" or .name == "OpenTune-iOS.ipa" or (.name | endswith(".ipa")))) | first) as $ipa
+              | select($ipa != null)
+              | {
+                  version: ((.name + " " + .tag_name) | capture("v(?<v>[0-9][0-9.]*)").v // "1.0.0"),
+                  date: ($ipa.updated_at // .published_at),
+                  localizedDescription: (.body // ("OpenBlast iOS " + .tag_name)),
+                  downloadURL: $ipa.browser_download_url,
+                  size: $ipa.size,
+                  minOSVersion: "16.0"
+                }
+            ] as $versions |
+            if ($versions | length) == 0 then empty else
             {
               name: "OpenBlast",
               identifier: "io.github.masthan008.openbeat",
@@ -113,30 +126,44 @@ jobs:
                 iconURL: ($base + "/ios/icon.png"),
                 tintColor: "FF8A65",
                 category: "entertainment",
-                versions: [{
-                  version: (.name | capture("v(?<v>[0-9][0-9.]*)").v),
-                  date: $ipa.updated_at,
-                  localizedDescription: .body,
-                  downloadURL: $ipa.browser_download_url,
-                  size: $ipa.size,
-                  minOSVersion: "16.0"
-                }],
+                versions: $versions,
                 appPermissions: { entitlements: [], privacy: {} }
               }],
               news: []
-            } end' ios-release.json > site/ios/source.json
-          rm -f ios-release.json
-          [ -s site/ios/source.json ] && jq -c '.apps[0].versions[0] | {version, size}' site/ios/source.json || rm -f site/ios/source.json
+            } end' ios-releases.json > site/ios/source.json.tmp
+          rm -f ios-releases.json
+          if [ -s site/ios/source.json.tmp ]; then
+            mv site/ios/source.json.tmp site/ios/source.json
+            jq -c '.apps[0].versions[0] | {version, size}' site/ios/source.json
+          else
+            rm -f site/ios/source.json.tmp
+          fi
+      - name: Sync release metadata to main for Vercel
+        if: github.event_name != 'push' && github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/releases.json site/ios/source.json site/ios/icon.png 2>/dev/null || true
+          if ! git diff --cached --quiet -- site/releases.json site/ios/; then
+            git commit -m "chore(site): sync release and ios metadata [skip deploy]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          else
+            echo "No release or iOS metadata changes to sync."
+          fi
       - name: Validate social preview
         run: python scripts/check-social-preview.py
       - name: Version dashboard assets
         run: python scripts/prepare-usage-assets.py
       - uses: actions/configure-pages@v5
+        if: vars.ENABLE_GITHUB_PAGES == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: vars.ENABLE_GITHUB_PAGES == 'true'
         with:
           path: site
       - id: deployment
         uses: actions/deploy-pages@v4
+        if: vars.ENABLE_GITHUB_PAGES == 'true'
 
       - name: Verify published dashboard assets
         continue-on-error: true

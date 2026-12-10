@@ -12,12 +12,14 @@ import org.junit.Test
  */
 class AutomixListeningTest {
     private class Heard(
-        val name: String, val r: MixBench.Result, val gapMs: Long, val beatMs: Double?, val barMs: Double?,
+        val name: String, val plan: MixPlan, val rampFromMs: Long, val rampMs: Long, val urgent: Boolean,
+        val gapMs: Long, val beatMs: Double?, val barMs: Double?,
         val dipDb: Double, val doubleBassDb: Double, val tempoErr: Double?,
+        val songsStep: Float, val mixedStep: Float,
     ) {
         override fun toString() = "%-34s gap %4d ms  beat %s  bar %s  dip %4.1f dB  bass-both %6.1f dB  tempo %s  | mix %d blend %d ramp %d+%d beat=%s align=%d speed=%.3f urgent=%s"
             .format(name, gapMs, beatMs?.let { "%5.1f ms".format(it) } ?: "   -    ", barMs?.let { "%5.1f ms".format(it) } ?: "   -    ", dipDb, doubleBassDb,
-                tempoErr?.let { "%.2f%%".format(it * 100) } ?: "-", r.plan.mixAtMs, r.plan.blendMs, r.rampFromMs, r.rampMs, r.plan.beatMs?.let { "%.1f".format(it) }, r.plan.alignBeats, r.plan.outSpeed, r.urgent)
+                tempoErr?.let { "%.2f%%".format(it * 100) } ?: "-", plan.mixAtMs, plan.blendMs, rampFromMs, rampMs, plan.beatMs?.let { "%.1f".format(it) }, plan.alignBeats, plan.outSpeed, urgent)
     }
 
     private fun hear(
@@ -44,7 +46,12 @@ class AutomixListeningTest {
             val heard = b.bpm * (r.inTimes[k + 10] - r.inTimes[k]) / 100.0
             abs(heard / a.bpm - 1)
         } else null
-        return Heard(name, r, gap, beats, bars, dip, bass, tempo).also { println(it) }
+        val songsStep = maxOf(
+            MixBench.biggestStep(r, r.outPart, r.t0Ms.toDouble(), r.startMs.toDouble()),
+            MixBench.biggestStep(r, r.inPart, r.rampFromMs + r.rampMs + 500.0, r.timeOf(r.out.size - 1)),
+        )
+        val mixedStep = MixBench.biggestStep(r, r.out, r.startMs - 500.0, r.rampFromMs + r.rampMs + 500.0)
+        return Heard(name, r.plan, r.rampFromMs, r.rampMs, r.urgent, gap, beats, bars, dip, bass, tempo, songsStep, mixedStep).also { println(it) }
     }
 
     private val hardStop = SynthSong(200_000, bpm = 120.0, firstBeatMs = 0.0, musicToMs = 192_000, seed = 1)
@@ -110,12 +117,8 @@ class AutomixListeningTest {
 
     @Test fun noClicksAtAnySplice() {
         for (h in all()) {
-            val r = h.r
             // The steepest step in the transition is no steeper than the songs' own.
-            val songs = maxOf(MixBench.biggestStep(r, r.outPart, r.t0Ms.toDouble(), r.startMs.toDouble()),
-                MixBench.biggestStep(r, r.inPart, r.rampFromMs + r.rampMs + 500.0, r.timeOf(r.out.size - 1)))
-            val mixed = MixBench.biggestStep(r, r.out, r.startMs - 500.0, r.rampFromMs + r.rampMs + 500.0)
-            assertTrue("${h.name}: step $mixed against the songs' own $songs", mixed <= songs * 1.25f)
+            assertTrue("${h.name}: step ${h.mixedStep} against the songs' own ${h.songsStep}", h.mixedStep <= h.songsStep * 1.25f)
         }
     }
 
@@ -134,7 +137,7 @@ class AutomixListeningTest {
 
     @Test fun onlyOneBasslineAtATime() {
         // A plain crossfade is asked for as it is: no EQ.
-        val bad = all().filter { it.r.plan.bassSwap && it.doubleBassDb > -12.0 }
+        val bad = all().filter { it.plan.bassSwap && it.doubleBassDb > -12.0 }
         assertTrue("both basslines at once:\n" + bad.joinToString("\n"), bad.isEmpty())
     }
 }

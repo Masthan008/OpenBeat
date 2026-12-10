@@ -1618,7 +1618,7 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
           <div class="ctas">
             <a class="btn btn-tint" href="sidestore://source?url=https://openbeat-site.vercel.app/ios/source.json"><svg class="line-ico"><use href="#i-download"/></svg>Add to SideStore</a>
             <a class="btn btn-line" href="altstore://source?url=https://openbeat-site.vercel.app/ios/source.json">Add to AltStore</a>
-            <a class="btn btn-line" href="https://github.com/Masthan008/OpenBeat/releases/download/ios/OpenBlast-iOS.ipa">Download the .ipa</a>
+            <a data-latest-ipa class="btn btn-line" href="https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6-ios/OpenBlast-v2.0.2.6-ios.ipa">Download the .ipa</a>
           </div>
           <div class="ios-meta">
             <span id="ios-ver" hidden></span>
@@ -2506,6 +2506,20 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         if (apk && apk.size) size.textContent = mb(apk.size);
       }
     }
+    const firstIos = list.find((r) => matchesPlatform(r, "ios"));
+    if (firstIos) {
+      const ipa = (firstIos.assets || []).find((a) => /openblast-v.*\.ipa$/i.test(a.name)) || (firstIos.assets || []).find((a) => /\.ipa$/i.test(a.name));
+      const ipaUrl = (ipa && ipa.browser_download_url) || firstIos.html_url;
+      document.querySelectorAll("[data-latest-ipa]").forEach((link) => {
+        if (ipaUrl) link.href = ipaUrl;
+      });
+      const iosVer = $("ios-ver");
+      if (iosVer) {
+        const cleanVer = String(firstIos.tag_name || "").replace(/^v/i, "").replace(/-ios$/i, "") || firstIos.name || firstIos.tag_name;
+        iosVer.textContent = "Current build: " + cleanVer + (ipa && ipa.size ? " · " + mb(ipa.size) : "") + " · iOS 16 or newer";
+        iosVer.hidden = false;
+      }
+    }
     const firstDesktop = list.find((r) => matchesPlatform(r, "other"));
     if (firstDesktop) {
       const file = (re) => (firstDesktop.assets || []).find((a) => re.test(a.name));
@@ -2599,8 +2613,8 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   // 1. Immediately render packaged fallback release so the section is NEVER empty
   renderReleases(FALLBACK, false);
 
-  // 2. Fetch releases.json and merge with live counts from GitHub in background
-  const published = (list) => Array.isArray(list) ? list.filter((r) => !r.draft && !r.prerelease) : [];
+  // 2. Fetch releases.json and merge with live counts from GitHub in background (keep iOS pre-editions visible)
+  const published = (list) => Array.isArray(list) ? list.filter((r) => !r.draft && (!r.prerelease || /-ios$/i.test(r.tag_name || "") || r.tag_name === "ios")) : [];
   const getJson = (url, opts) => fetch(url, opts).then((r) => r.ok ? r.json() : Promise.reject(r.status));
   getJson("releases.json", { cache: "no-cache" }).then(published)
     .then((list) => {

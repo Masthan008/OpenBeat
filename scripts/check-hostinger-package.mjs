@@ -25,7 +25,7 @@ try {
   body:new URLSearchParams({username:'test-owner',password:'test-package-password-only'})});
  assert.equal(login.status,303);
  const cookie=login.headers.get('set-cookie').split(';')[0];
- for(const route of ['/usage/','/usage/dashboard.js','/usage/model.mjs','/usage/session.mjs','/usage/dashboard.css','/usage/v1/summary']) {
+ for(const route of ['/usage/','/usage/dashboard.js','/usage/model.mjs','/usage/session.mjs','/usage/dashboard.css','/usage/v1/summary?probe=1']) {
   const response=await request(base+route,{headers:{Cookie:cookie},redirect:'manual'});
   assert.equal(response.status,200,route);
   assert.ok((await response.text()).length>0,route+' should not be empty');
