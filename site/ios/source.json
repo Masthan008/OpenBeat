@@ -4,7 +4,7 @@
   "subtitle": "Free, open-source music player",
   "sourceURL": "https://openbeat-site.vercel.app/ios/source.json",
   "website": "https://openbeat-site.vercel.app/",
-  "iconURL": "https://openbeat-site.vercel.app/apple-touch-icon.png",
+  "iconURL": "https://openbeat-site.vercel.app/ios/icon.png",
   "tintColor": "FF8A65",
   "apps": [
     {
@@ -13,48 +13,48 @@
       "developerName": "Masthan Valli",
       "subtitle": "Every song. No ads. No account.",
       "localizedDescription": "A free, open-source music player for the YouTube Music catalogue, with synced lyrics, radio, background play, lock-screen controls and AirPlay.",
-      "iconURL": "https://openbeat-site.vercel.app/apple-touch-icon.png",
+      "iconURL": "https://openbeat-site.vercel.app/ios/icon.png",
       "tintColor": "FF8A65",
       "category": "entertainment",
       "versions": [
         {
           "version": "2.0.2.6",
-          "date": "2026-12-10T00:00:00Z",
-          "localizedDescription": "OpenBlast iOS v2.0.2.6 pre-edition with OpenTune parity, enhanced player/queue transitions, and playback fixes.",
-          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6-ios/OpenBlast-v2.0.2.6-ios.ipa",
+          "date": "2026-12-10T12:07:34Z",
+          "localizedDescription": "Unsigned iOS IPA build for SideStore, AltStore, TrollStore or Sideloadly, built from 36ffdd5. In SideStore or AltStore, add the source https://openbeat-site.vercel.app/ios/source.json to install OpenBlast and get its updates on iPhone and iPad.",
+          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6-ios/OpenBlast-iOS.ipa",
           "size": 1261317,
           "minOSVersion": "16.0"
         },
         {
           "version": "1.0.8",
-          "date": "2026-12-06T00:00:00Z",
-          "localizedDescription": "OpenBlast iOS v1.0.8 with 403 stream auto-retry, MPRemoteCommandCenter safety fix, offline lyrics caching, and Queue/Search polish",
-          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.8-ios/OpenBlast-v1.0.8-ios.ipa",
-          "size": 18500000,
+          "date": "2026-12-06T13:06:52Z",
+          "localizedDescription": "# OpenBlast v1.0.8 (iOS Edition)\n\n## Playback, Remote Controls & Stability\n- **HTTP 403 & Stale Stream Recovery**: Added ordered stream candidate retries (`androidVR`, `ios`, `iosRecent`, HLS fallback) on `AVPlayerItem` failure and automatic stream re-resolution if a paused stream URL passes its expiration timestamp.\n- **MediaRemote & Bluetooth Crash Fix**: Replaced unsafe `MainActor.assumeIsolated` calls inside `MPRemoteCommandCenter` XPC handlers and audio notifications with `Task { @MainActor }`.\n- **Audio Session & Lock Screen Accuracy**: Handled `AVAudioSession` `.began`/`.ended` interruptions properly, fixed remote `playCommand` to resume instead of toggling off, updated lock-screen duration once `readyToPlay`, loaded cached offline artwork on lock screen, and reset play counting when looping Repeat-One tracks.\n- **Queue & Radio Race Fixes**: Fixed `Player.playNext` queue index shifting when removing earlier duplicates and resolved `next()` vs background `radioTask` collisions at queue end.\n- **Offline Downloads & Cached Lyrics**: Fixed progressive container extensions (`m4a`/`mp3`), added chunk retry backoff in `SongDownloader`, persisted cover artwork and LRC lyrics alongside downloads, and displayed live progress + cancel controls for active downloads.\n- **Search, Library & iPad UX**: Cancelled overlapping search tasks, fixed debounce cancellation, added `SongMenu` to Top Result, backed up unreadable `library.json` before fallback, connected `openRoute` inside `PlayerView` for artist/album navigation, fixed `QueuePane` duplicate ID diffing, and enabled iPad landscape orientations.\n- **Clean Release Build**: Zero emojis across UI and release metadata, dynamic `CFBundleVersion` in CI, and updated SideStore/AltStore `source.json` URLs (`https://openbeat-site.vercel.app/ios/source.json`).\n",
+          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.8-ios/OpenBlast-iOS.ipa",
+          "size": 791040,
           "minOSVersion": "16.0"
         },
         {
           "version": "1.0.7",
-          "date": "2026-11-17T12:00:00Z",
-          "localizedDescription": "OpenBlast iOS v1.0.7 update with direct unciphered AAC stream playback fix",
-          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7-ios/OpenBlast-v1.0.7-ios.ipa",
-          "size": 18500000,
+          "date": "2026-11-17T16:52:13Z",
+          "localizedDescription": "# OpenBlast v1.0.7 (iOS Edition)\n\nOpenBlast for iPhone and iPad brings high-fidelity streaming, synced lyrics, and ad-free listening to iOS via modern sideloading channels.\n\n### What's New in v1.0.7 (iOS)\n- **Direct Progressive Audio Playback Fix**: Prioritized direct, unciphered progressive AAC (`audio/mp4`, 128 kbps) stream extraction, resolving playback stalls and audio loading failures caused by YouTube HLS multi-variant manifests.\n- **Instant Stream Buffering**: Improved audio playback responsiveness and buffer startup times on iOS 16, 17, and 18.\n- **SideStore & AltStore Sideload Alignment**: Fully compatible with official OpenBlast SideStore and AltStore sources under Masthan Valli.\n- **Lock Screen & Now Playing**: Smooth Now Playing metadata synchronization and remote control response.\n- **AirPlay 2 Streaming**: High-quality lossless wireless audio casting to HomePods, Apple TV, and compatible sound systems.\n- **OpenBlast Sideload Source**: Directly install and receive updates in SideStore and AltStore by adding:\n  `https://openbeat-site.vercel.app/ios/source.json`\n\n### Installation Guide for iPhone & iPad\n1. **SideStore / AltStore**:\n   - Open SideStore or AltStore on your iPhone or iPad.\n   - Go to **Sources** → **+** and paste: `https://openbeat-site.vercel.app/ios/source.json`\n   - Tap **Install** or **Update** next to OpenBlast.\n2. **Direct IPA Sideload**:\n   - Download `OpenBlast-v1.0.7-ios.ipa` attached below.\n   - Install using SideStore, AltStore, Sideloadly, TrollStore, or Xcode on iOS 16.0 or newer.\n\n### Build Verification\n- **Package**: `OpenBlast-v1.0.7-ios.ipa`\n- **Target OS**: iOS 16.0+\n- **Version**: 1.0.7 (Build 7)\n",
+          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7-ios/OpenBlast-iOS.ipa",
+          "size": 749359,
           "minOSVersion": "16.0"
         },
         {
           "version": "1.0.6",
-          "date": "2026-11-16T12:00:00Z",
-          "localizedDescription": "OpenBlast iOS v1.0.6 update with aligned bundle identifier and SideStore/AltStore source fix",
-          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6-ios/OpenBlast-v1.0.6-ios.ipa",
-          "size": 18500000,
+          "date": "2026-11-16T07:41:53Z",
+          "localizedDescription": "# OpenBlast v1.0.6 (iOS Edition)\n\nOpenBlast for iPhone and iPad brings high-fidelity streaming, synced lyrics, and ad-free listening to iOS via modern sideloading channels.\n\n### What's New in v1.0.6 (iOS)\n- **SideStore & AltStore Sideload Alignment**: Corrected the source repository package identifier to ensure flawless installation and update checks in SideStore and AltStore.\n- **Official OpenBlast Rebranding**: Complete alignment across app configuration, metadata, and developer attribution under Masthan Valli.\n- **Synced Lyrics & Audio Engine**: Swift-native lyrics rendering synchronized line-by-line with streaming audio.\n- **Lock Screen & Control Center Controls**: Native Now Playing integration and remote command handlers for seamless background playback.\n- **AirPlay Streaming**: Support for AirPlay 2 streaming to HomePods, Apple TV, and external audio receivers.\n- **OpenBlast Sideload Source**: Directly install and receive updates in SideStore and AltStore by adding:\n  `https://openbeat-site.vercel.app/ios/source.json`\n\n### Installation Guide for iPhone & iPad\n1. **SideStore / AltStore**:\n   - Open SideStore or AltStore on your iPhone or iPad.\n   - Go to **Sources** → **+** and paste: `https://openbeat-site.vercel.app/ios/source.json`\n   - Tap **Install** or **Update** next to OpenBlast.\n2. **Direct IPA Sideload**:\n   - Download `OpenBlast-v1.0.6-ios.ipa` attached below.\n   - Install using SideStore, AltStore, Sideloadly, TrollStore, or Xcode on iOS 16.0 or newer.\n\n### Build Verification\n- **Package**: `OpenBlast-v1.0.6-ios.ipa`\n- **Target OS**: iOS 16.0+\n- **Version**: 1.0.6 (Build 6)\n",
+          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6-ios/OpenBlast-iOS.ipa",
+          "size": 746941,
           "minOSVersion": "16.0"
         },
         {
           "version": "1.0.5",
-          "date": "2026-11-11T20:00:00Z",
-          "localizedDescription": "OpenBlast iOS v1.0.5 preview with AltStore & SideStore sideloading support",
-          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.5-ios/OpenBlast-v1.0.5-ios.ipa",
-          "size": 18500000,
+          "date": "2026-11-11T16:45:31Z",
+          "localizedDescription": "# OpenBlast v1.0.5 (iOS Edition)\n\nOpenBlast for iPhone and iPad brings high-fidelity streaming, synced lyrics, and ad-free listening to iOS via modern sideloading channels.\n\n### What's New in v1.0.5 (iOS)\n- **AltStore & SideStore Sideloading**: Fully verified `.ipa` signed directly on-device using your personal Apple ID or developer certificate without jailbreaking.\n- **Synced Lyrics & Audio Engine**: Swift-native lyrics rendering synchronized line-by-line with YouTube Music streams.\n- **Lock Screen & Control Center Controls**: Native Now Playing integration via `MPNowPlayingInfoCenter` and remote command handlers for background audio playback.\n- **AirPlay & Lossless Audio**: Support for AirPlay 2 streaming to HomePods, Apple TV, and compatible receivers.\n- **OpenBlast Sideload Source**: Directly install and receive updates in SideStore and AltStore by adding:\n  `https://openblast.vercel.app/ios/source.json`\n\n### Installation Guide for iPhone & iPad\n1. **SideStore / AltStore**:\n   - Open SideStore or AltStore on your iPhone.\n   - Go to **Sources** → **+** and paste: `https://openblast.vercel.app/ios/source.json`\n   - Tap **Install** next to OpenBlast.\n2. **Direct IPA Sideload**:\n   - Download `OpenBlast-v1.0.5-ios.ipa` attached below.\n   - Install using Sideloadly, TrollStore, or Xcode on iOS 16.0 or newer.\n\n### Build Verification\n- **Package**: `OpenBlast-v1.0.5-ios.ipa`\n- **Target OS**: iOS 16.0+\n- **Version**: 1.0.5 (Build 5)\n",
+          "downloadURL": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.5-ios/OpenBlast-iOS.ipa",
+          "size": 746942,
           "minOSVersion": "16.0"
         }
       ],
