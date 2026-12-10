@@ -2,6 +2,81 @@
   {
     "assets": [
       {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6-android-tv/OpenBlast-v2.0.2.6-android-tv.apk",
+        "name": "OpenBlast-v2.0.2.6-android-tv.apk",
+        "size": 19045536
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6-android-tv/SHA256SUMS.txt",
+        "name": "SHA256SUMS.txt",
+        "size": 100
+      }
+    ],
+    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v2.0.2.6-android-tv",
+    "name": "OpenBlast v2.0.2.6 (Android TV Edition)",
+    "prerelease": false,
+    "published_at": "2026-12-10T16:42:08Z",
+    "tag_name": "v2.0.2.6-android-tv",
+    "highlights": [
+      "Ringtones without downloading first: Preview or set full songs and trimmed clips from any downloaded, local, or streamed track with automatic AAC export and Android MediaStore fixes.",
+      "Dedicated Android TV Edition: Standalone Leanback TV app with remote-first navigation, voice search, and phone QR sign-in.",
+      "Telegram TDLib & Cross-Ecosystem Parity: Bundled native Android TDLib support in CI releases, miniaudio native desktop audio, Electron & Compose installer pipelines, and lossless backend fallback hardening.",
+      "Daily Usage & Clean UI: Optimized daily finished-day reporting and zero-emoji UI across all platforms."
+    ]
+  },
+  {
+    "assets": [
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/OpenBlast-v2.0.2.6-android-tv.apk",
+        "name": "OpenBlast-v2.0.2.6-android-tv.apk",
+        "size": 19045536
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/OpenBlast-v2.0.2.6-arm64-v8a.apk",
+        "name": "OpenBlast-v2.0.2.6-arm64-v8a.apk",
+        "size": 39288117
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/OpenBlast-v2.0.2.6-armeabi-v7a.apk",
+        "name": "OpenBlast-v2.0.2.6-armeabi-v7a.apk",
+        "size": 35124083
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/OpenBlast-v2.0.2.6-universal.apk",
+        "name": "OpenBlast-v2.0.2.6-universal.apk",
+        "size": 85559936
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/OpenBlast-v2.0.2.6-wear-release.apk",
+        "name": "OpenBlast-v2.0.2.6-wear-release.apk",
+        "size": 28852508
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/OpenBlast-v2.0.2.6-x86_64.apk",
+        "name": "OpenBlast-v2.0.2.6-x86_64.apk",
+        "size": 42253764
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6/SHA256SUMS.txt",
+        "name": "SHA256SUMS.txt",
+        "size": 597
+      }
+    ],
+    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v2.0.2.6",
+    "name": "OpenBlast v2.0.2.6",
+    "prerelease": false,
+    "published_at": "2026-12-10T16:42:04Z",
+    "tag_name": "v2.0.2.6",
+    "highlights": [
+      "Ringtones without downloading first: Preview or set full songs and trimmed clips from any downloaded, local, or streamed track with automatic AAC export and Android MediaStore fixes.",
+      "Dedicated Android TV Edition: Standalone Leanback TV app with remote-first navigation, voice search, and phone QR sign-in.",
+      "Telegram TDLib & Cross-Ecosystem Parity: Bundled native Android TDLib support in CI releases, miniaudio native desktop audio, Electron & Compose installer pipelines, and lossless backend fallback hardening.",
+      "Daily Usage & Clean UI: Optimized daily finished-day reporting and zero-emoji UI across all platforms."
+    ]
+  },
+  {
+    "assets": [
+      {
         "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.6-ios/OpenBlast-iOS.ipa",
         "name": "OpenBlast-iOS.ipa",
         "size": 1261317
@@ -845,146 +920,6 @@
       "Real-time song downloads: Choose between 'Wi-Fi and mobile data' or 'Wi-Fi only' with instant start",
       "Smart network detection: Resolved 'Waiting for Wi-Fi' lockups on mobile hotspots and metered wireless networks",
       "iOS codebase modernization: Updated XcodeGen configuration to OpenBlast branding and added developer attribution"
-    ]
-  },
-  {
-    "assets": [
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-arm64-v8a.apk",
-        "name": "OpenBlast-v1.0.7-arm64-v8a.apk",
-        "size": 11310630
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-armeabi-v7a.apk",
-        "name": "OpenBlast-v1.0.7-armeabi-v7a.apk",
-        "size": 11030718
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-linux-amd64.deb",
-        "name": "OpenBlast-v1.0.7-linux-amd64.deb",
-        "size": 178329636
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-linux-x86_64.rpm",
-        "name": "OpenBlast-v1.0.7-linux-x86_64.rpm",
-        "size": 194855804
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-macos-arm64.dmg",
-        "name": "OpenBlast-v1.0.7-macos-arm64.dmg",
-        "size": 201410298
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-universal.apk",
-        "name": "OpenBlast-v1.0.7-universal.apk",
-        "size": 13998676
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-windows-x64-portable.zip",
-        "name": "OpenBlast-v1.0.7-windows-x64-portable.zip",
-        "size": 193924154
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-windows-x64-setup.exe",
-        "name": "OpenBlast-v1.0.7-windows-x64-setup.exe",
-        "size": 195271680
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-windows-x64.msi",
-        "name": "OpenBlast-v1.0.7-windows-x64.msi",
-        "size": 194592872
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/OpenBlast-v1.0.7-x86_64.apk",
-        "name": "OpenBlast-v1.0.7-x86_64.apk",
-        "size": 11310714
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.7/SHA256SUMS.txt",
-        "name": "SHA256SUMS.txt",
-        "size": 387
-      }
-    ],
-    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v1.0.7",
-    "name": "OpenBlast v1.0.7",
-    "prerelease": false,
-    "published_at": "2026-11-08T13:00:45Z",
-    "tag_name": "v1.0.7",
-    "highlights": [
-      "Created by Masthan Valli: Added official developer attribution on About page across all platforms",
-      "Added 3 new modern fonts: Plus Jakarta Sans, Lexend, and Inter under Appearance settings",
-      "Added 2 new vibrant accent color themes: Electric Violet and Sunset Coral",
-      "Enhanced launcher icons with full HD raster mipmaps across all device densities and refreshed TV banner"
-    ]
-  },
-  {
-    "assets": [
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-arm64-v8a.apk",
-        "name": "OpenBlast-v1.0.6-arm64-v8a.apk",
-        "size": 10492818
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-armeabi-v7a.apk",
-        "name": "OpenBlast-v1.0.6-armeabi-v7a.apk",
-        "size": 10212906
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-linux-amd64.deb",
-        "name": "OpenBlast-v1.0.6-linux-amd64.deb",
-        "size": 177410710
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-linux-x86_64.rpm",
-        "name": "OpenBlast-v1.0.6-linux-x86_64.rpm",
-        "size": 193914023
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-macos-arm64.dmg",
-        "name": "OpenBlast-v1.0.6-macos-arm64.dmg",
-        "size": 200825552
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-universal.apk",
-        "name": "OpenBlast-v1.0.6-universal.apk",
-        "size": 13180864
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-windows-x64-portable.zip",
-        "name": "OpenBlast-v1.0.6-windows-x64-portable.zip",
-        "size": 193184964
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-windows-x64-setup.exe",
-        "name": "OpenBlast-v1.0.6-windows-x64-setup.exe",
-        "size": 194365952
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-windows-x64.msi",
-        "name": "OpenBlast-v1.0.6-windows-x64.msi",
-        "size": 193769576
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/OpenBlast-v1.0.6-x86_64.apk",
-        "name": "OpenBlast-v1.0.6-x86_64.apk",
-        "size": 10492902
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v1.0.6/SHA256SUMS.txt",
-        "name": "SHA256SUMS.txt",
-        "size": 387
-      }
-    ],
-    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v1.0.6",
-    "name": "OpenBlast v1.0.6",
-    "prerelease": false,
-    "published_at": "2026-11-07T17:04:10Z",
-    "tag_name": "v1.0.6",
-    "highlights": [
-      "Diwali Favorite Animation (Beta): Authentic Diwali celebration with glowing diya, dancing flame, anar fountain sparks, and phuljhadi sparklers (toggle styles in Settings > Motion and feel).",
-      "New Dock Animations & Icon Styles: Added Float and Bounce dock motions alongside classic Minimize, Capsule, and Sink. Added fresh dock icon packs (Neon Glow, Minimal, Festive Sparkle) while preserving Classic icons.",
-      "Distinct Custom Widget Designs: Bespoke visual styling for home widgets (Vintage Titanium Vinyl Turntable with concentric grooves and Color-Coded Quick Access Tiles).",
-      "Package Identity & Rebrand Polish: Updated application ID to com.openblast, modernized widget intent actions, and refreshed third-party license notices."
     ]
   }
 ]
