@@ -7,13 +7,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Icon
+import com.opentune.ui.theme.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
@@ -37,12 +33,15 @@ import com.opentune.ui.components.RowDivider
 import com.opentune.ui.components.SettingRow
 import com.opentune.ui.components.ToggleRow
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /**
- * High performance mode and the refresh rate it asks for. Turning it on also
- * asks for unrestricted battery use: Android's battery saver throttles apps it
- * restricts, which shows up as dropped frames and a stutter on the first
- * scrolls after the app comes back.
+ * High performance mode and the refresh rate it asks for, 60 Hz unless a faster one is picked.
+ * Picking a faster one also asks for unrestricted battery use: Android's battery saver
+ * throttles apps it restricts, which shows up as dropped frames and a stutter on the first
+ * scrolls after the app comes back. At 60 Hz there's nothing to keep up, so it isn't asked.
  */
 @Composable
 internal fun HighPerformanceRows(ui: InterfaceSettings) {
@@ -57,11 +56,13 @@ internal fun HighPerformanceRows(ui: InterfaceSettings) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val rates = remember { supportedRates(context) }
-    val chosen = ui.refreshRateHz.takeIf { it in rates } ?: rates.lastOrNull() ?: 60
-    // Already on (from before, or turned on elsewhere) but still restricted: asked once a run,
-    // here, rather than only at the moment the switch is flipped.
+    // 60 Hz unless a faster rate was picked (0, from older versions, is 60 too).
+    val chosen = ui.refreshRateHz.takeIf { it in rates } ?: rates.firstOrNull { it >= 60 } ?: rates.firstOrNull() ?: 60
+    val fast = ui.highRefreshRate && chosen > 60
+    // A faster rate already chosen (from before, or elsewhere) but still restricted: asked once
+    // a run, here, rather than only at the moment it's picked.
     LaunchedEffect(Unit) {
-        if (ui.highRefreshRate && !unrestricted && !askedThisRun) {
+        if (fast && !unrestricted && !askedThisRun) {
             askedThisRun = true
             askBattery = true
         }
@@ -70,30 +71,30 @@ internal fun HighPerformanceRows(ui: InterfaceSettings) {
     ToggleRow(
         "High performance mode",
         ui.highRefreshRate,
-        { v ->
-            AppSettings.updateUi { it.copy(highRefreshRate = v) }
-            if (v && !unrestricted) { askedThisRun = true; askBattery = true }
-        },
-        summary = if (ui.highRefreshRate) "$chosen Hz requested. Android may lower it when needed." else "Runs the screen at a faster rate while OpenBlast is open, for smoother scrolling",
-        icon = Icons.Rounded.Speed,
+        { v -> AppSettings.updateUi { it.copy(highRefreshRate = v) } },
+        summary = if (ui.highRefreshRate) com.opentune.i18n.Tr.f("{0} Hz requested. Android may lower it when needed.", chosen) else "Runs the screen at a faster rate while OpenBlast is open, for smoother scrolling",
+        icon = ImageVector.vectorResource(AppIcons.Speed),
     )
     if (ui.highRefreshRate && rates.size > 1) {
         RowDivider()
-        SettingRow("Refresh rate", icon = Icons.Rounded.GraphicEq, below = {
+        SettingRow("Refresh rate", icon = ImageVector.vectorResource(AppIcons.GraphicEq), below = {
             PillSegmented(
                 options = rates,
                 selected = chosen,
-                label = { "$it Hz" },
-                onSelect = { hz -> AppSettings.updateUi { it.copy(refreshRateHz = hz) } },
+                label = { com.opentune.i18n.Tr.f("{0} Hz", it) },
+                onSelect = { hz ->
+                    AppSettings.updateUi { it.copy(refreshRateHz = hz) }
+                    if (hz > 60 && !unrestricted) { askedThisRun = true; askBattery = true }
+                },
             )
         })
     }
-    if (ui.highRefreshRate && !unrestricted) {
+    if (fast && !unrestricted) {
         RowDivider()
         SettingRow(
             "Allow unrestricted battery use",
             summary = "Keeps Android from slowing OpenBlast down to save power",
-            icon = Icons.Rounded.BatteryChargingFull,
+            icon = ImageVector.vectorResource(AppIcons.BatteryChargingFull),
             onClick = { requestUnrestricted(context) },
         )
     }
@@ -101,7 +102,7 @@ internal fun HighPerformanceRows(ui: InterfaceSettings) {
     if (askBattery) {
         AlertDialog(
             onDismissRequest = { askBattery = false },
-            icon = { Icon(Icons.Rounded.BatteryChargingFull, null) },
+            icon = { Icon(ImageVector.vectorResource(AppIcons.BatteryChargingFull), null) },
             title = { com.opentune.ui.components.FrostBehind(enabled = !com.opentune.data.settings.AppSettings.ui.collectAsState().value.reduceBlur); Text("Allow unrestricted battery use?") },
             text = {
                 Text(
@@ -135,9 +136,9 @@ internal val OFFERED_RATES = listOf(60, 90, 120)
 
 /** The refresh rates the screen offers at its current resolution, of [OFFERED_RATES], slowest first. */
 private fun supportedRates(context: Context): List<Int> {
-    @Suppress("DEPRECATION")
-    val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) context.display else
-        (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay) ?: return emptyList()
+    // Not context.display: from a context with no window of its own (one wrapped for the app's
+    // language, say) Android throws rather than answer. This falls back to the main screen.
+    val display = androidx.core.content.ContextCompat.getDisplayOrDefault(context)
     val now = display.mode
     return display.supportedModes
         .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }

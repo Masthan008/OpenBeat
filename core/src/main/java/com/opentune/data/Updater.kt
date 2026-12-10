@@ -28,16 +28,17 @@ import okhttp3.Request
 object Updater {
     private const val TAG = "Updater"
 
-    /** Whether Android lets OpenTune install apps; if not, [allowInstallsIntent] opens the switch. */
+    /** Whether Android lets the app install apps; if not, [allowInstallsIntent] opens the switch. */
     fun canInstall(context: Context) = context.packageManager.canRequestPackageInstalls()
 
     fun allowInstallsIntent(context: Context) =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
 
     private fun dir(context: Context) = File(context.cacheDir, "updates")
-    private val VERSION_IN_NAME = Regex("""^(?:OpenTune|OpenBlast|OpenBeat)-v([0-9][0-9.]*)-[A-Za-z0-9_\-]+\.apk$""")
+    private val VERSION_IN_NAME = Regex("""^(?:OpenBlast|OpenBeat|NepTune|OpenTune)-v([0-9][0-9.]*)-[A-Za-z0-9_\-]+\.apk$""")
 
-    /** The version an update APK's file name carries, like 0.5.0 in OpenTune-v0.5.0-arm64-v8a.apk. */
+    /** The version an update APK's file name carries, like 1.2.0 in OpenBlast-v2.0.2.5-arm64-v8a.apk
+     * (releases before 1.2.0 were named OpenTune-v…). */
     internal fun versionOf(fileName: String): String? = VERSION_IN_NAME.find(fileName)?.groupValues?.get(1)
 
     /** Update APKs kept from earlier downloads, in bytes. */
@@ -71,11 +72,7 @@ object Updater {
         val target = File(dir, apk.name)
         if (target.isFile && target.length() > 0 && (apk.bytes <= 0 || target.length() == apk.bytes)) {
             val listed = release.sums?.let { listedSum(it, apk.name) }
-            val sumMatches = listed == null || listed.equals(sha256(target), ignoreCase = true)
-            val isValidZip = runCatching {
-                java.util.zip.ZipFile(target).use { it.getEntry("AndroidManifest.xml") != null }
-            }.getOrDefault(false)
-            if (sumMatches && isValidZip) {
+            if (listed == null || listed.equals(sha256(target), ignoreCase = true)) {
                 onProgress(1f)
                 return@withContext target
             }
@@ -115,13 +112,6 @@ object Updater {
                 part.delete()
                 throw IOException("The download is damaged (checksum mismatch)")
             }
-        }
-        val isValidZip = runCatching {
-            java.util.zip.ZipFile(part).use { it.getEntry("AndroidManifest.xml") != null }
-        }.getOrDefault(false)
-        if (!isValidZip) {
-            part.delete()
-            throw IOException("The downloaded package is incomplete or corrupted; try again")
         }
         if (!part.renameTo(target)) throw IOException("Couldn't save the download")
         target

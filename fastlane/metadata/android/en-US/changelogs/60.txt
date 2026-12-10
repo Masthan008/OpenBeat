@@ -1,0 +1,4 @@
+- Ringtones without downloading first: Preview or set full songs and trimmed clips from any downloaded, local, or streamed track with automatic AAC export and Android MediaStore fixes.
+- Dedicated Android TV Edition: Standalone Leanback TV app with remote-first navigation, voice search, and phone QR sign-in.
+- Telegram TDLib & Cross-Ecosystem Parity: Bundled native Android TDLib support in CI releases, miniaudio native desktop audio, Electron & Compose installer pipelines, and lossless backend fallback hardening.
+- Daily Usage & Clean UI: Optimized daily finished-day reporting and zero-emoji UI across all platforms.

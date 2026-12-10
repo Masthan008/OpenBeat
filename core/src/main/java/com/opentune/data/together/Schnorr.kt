@@ -1,4 +1,4 @@
-package com.opentune.data.together
+﻿package com.opentune.data.together
 
 import java.math.BigInteger
 import java.security.MessageDigest

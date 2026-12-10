@@ -7,7 +7,7 @@ import type { QueueSource } from '@/playback/queue/timeline';
 import { useLiquidGlass } from '@/lib/liquidGlass';
 import { browseHref } from './links';
 import { CircleLockup, SquareLockup, TrackLockup, VideoLockup } from './Lockups';
-import { playList } from './play';
+import { playList, playTrack } from './play';
 
 // Arrow buttons: round frosted discs at each end, only ≥1000px, rising in on shelf hover (.ot-arrow).
 const arrow =
@@ -39,7 +39,10 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
   const measure = useCallback(() => {
     const el = list.current;
     if (!el) return;
-    setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    // Runs on every scroll event: keep the same object unless an edge changed, so scrolling doesn't re-render the shelf.
+    setEdges((was) => (was.start === start && was.end === end ? was : { start, end }));
   }, []);
 
   useEffect(() => {
@@ -87,7 +90,7 @@ export function ShelfScroller({ kind, children }: { kind: ShelfKind; children: R
 }
 
 /** A shelf's title, a link with a chevron when there's a page behind it. */
-function ShelfTitle({ title, to }: { title: string; to?: string | null }) {
+function ShelfTitle({ title, to, action }: { title: string; to?: string | null; action?: ReactNode }) {
   return (
     <div className={shelfHeader}>
       <h2 className="type-title-2-emphasized tracking-[-0.01em]">
@@ -100,6 +103,7 @@ function ShelfTitle({ title, to }: { title: string; to?: string | null }) {
           title
         )}
       </h2>
+      {action && <div className="ml-auto flex items-center">{action}</div>}
     </div>
   );
 }
@@ -118,17 +122,19 @@ export const trackItem = (track: Track): MusicItem => ({
 });
 
 /**
- * Songs in four rows, as the phone's Top Songs and Recently Played: any one
- * plays the whole shelf from there.
+ * Songs in four rows, as the phone's Top Songs and Recently Played. In a list
+ * that belongs together (an artist's Top Songs) any one plays the whole shelf
+ * from there; with [radio] (Recently Played: songs with nothing to do with each
+ * other) each starts its own radio instead, as on YouTube Music.
  */
-export function TrackShelf({ title, to, tracks, source }: { title: string; to?: string | null; tracks: Track[]; source: QueueSource }) {
+export function TrackShelf({ title, to, tracks, source, radio = false }: { title: string; to?: string | null; tracks: Track[]; source: QueueSource; radio?: boolean }) {
   return (
     <section className={shelfSection} aria-label={title}>
       <ShelfTitle title={title} to={to} />
       <ShelfScroller key={tracks.length} kind="tracks">
         {tracks.map((track, i) => (
           <li key={track.videoId}>
-            <TrackLockup item={trackItem(track)} onPlay={() => playList(tracks, i, { source })} />
+            <TrackLockup item={trackItem(track)} onPlay={radio ? () => playTrack(track) : () => playList(tracks, i, { source })} />
           </li>
         ))}
       </ShelfScroller>
@@ -136,11 +142,14 @@ export function TrackShelf({ title, to, tracks, source }: { title: string; to?: 
   );
 }
 
-/** A titled horizontal shelf (report §2): grid columns per breakpoint, scroll-snap, hover arrows. */
-export function ShelfView({ shelf }: { shelf: Shelf }) {
+/**
+ * A titled horizontal shelf (report §2): grid columns per breakpoint, scroll-snap, hover arrows.
+ * [action] sits at the end of its title row (Home's close button on the featured playlists).
+ */
+export function ShelfView({ shelf, action }: { shelf: Shelf; action?: ReactNode }) {
   return (
     <section className={shelfSection} aria-label={shelf.title}>
-      <ShelfTitle title={shelf.title} to={shelf.seeAll ? browseHref(shelf.seeAll) : null} />
+      <ShelfTitle title={shelf.title} to={shelf.seeAll ? browseHref(shelf.seeAll) : null} action={action} />
       <ShelfScroller key={shelf.items.length} kind={shelf.layout}>
         {shelf.items.map((item, i) => (
           <li key={`${item.id}-${i}`}>{renderItem(shelf, item)}</li>

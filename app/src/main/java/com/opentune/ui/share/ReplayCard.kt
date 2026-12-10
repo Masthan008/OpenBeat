@@ -1,5 +1,7 @@
 package com.opentune.ui.share
 
+import com.opentune.ui.theme.AppShapes
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -29,9 +31,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -78,6 +77,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /**
  * Replay as one story-sized picture: the minutes large, the top five songs
@@ -91,7 +93,7 @@ object ReplayCard {
     const val TOP = 5
     const val ALBUMS = 3
     const val GENRES = 6
-    const val FOOTER = "Counted on this phone with OpenTune"
+    const val FOOTER = "Counted on this phone with OpenBlast"
     private const val TAG = "ReplayCard"
     private const val IMAGE_WAIT_MS = 6_000L
     private const val PHOTO_WAIT_MS = 3_000L
@@ -269,7 +271,7 @@ object ReplayCard {
         fun header() {
             val titlePaint = text(64f, white, black, -0.01f)
             c.drawText(content.title, margin, 150f, titlePaint)
-            val line = listOfNotNull(content.name, content.period).joinToString(" · ").uppercase()
+            val line = listOfNotNull(content.name, com.opentune.ui.theme.tr(content.period)).joinToString(" · ").uppercase()
             val brandPaint = text(32f, white, bold)
             val brandW = brandPaint.measureText("OpenBlast")
             val logo = 46f
@@ -498,12 +500,12 @@ fun ReplayShareSheet(summary: ReplaySummary, period: String, onDismiss: () -> Un
     FloatingCard(
         onDismiss = onDismiss,
         title = "Share my Replay",
-        icon = Icons.Rounded.Share,
+        icon = ImageVector.vectorResource(AppIcons.Share),
         subtitle = "Your minutes, songs, artists and albums, in one picture.",
         actions = {
             SheetButton(
                 "Save",
-                icon = Icons.Rounded.Download,
+                icon = ImageVector.vectorResource(AppIcons.Download),
                 tone = SheetTone.Neutral,
                 enabled = card != null && !saving,
                 loading = saving,
@@ -520,7 +522,7 @@ fun ReplayShareSheet(summary: ReplaySummary, period: String, onDismiss: () -> Un
             )
             SheetButton(
                 "Share",
-                icon = Icons.Rounded.Share,
+                icon = ImageVector.vectorResource(AppIcons.Share),
                 tone = SheetTone.Primary,
                 enabled = card != null,
                 modifier = Modifier.weight(1f),
@@ -528,7 +530,7 @@ fun ReplayShareSheet(summary: ReplaySummary, period: String, onDismiss: () -> Un
                     val b = card ?: return@SheetButton
                     haptics.press()
                     scope.launch {
-                        ShareCard.sendImage(context, b, "OpenTune-Replay.png", "My ${content.title} on OpenBlast · ${content.period}", "Replay")
+                        ShareCard.sendImage(context, b, "OpenBlast-Replay.png", com.opentune.i18n.Tr.f("My {0} on OpenBlast · {1}", content.title, content.period), "Replay")
                     }
                 },
             )
@@ -539,7 +541,7 @@ fun ReplayShareSheet(summary: ReplaySummary, period: String, onDismiss: () -> Un
             val frame = Modifier
                 .heightIn(max = 480.dp)
                 .aspectRatio(ReplayCard.WIDTH / ReplayCard.HEIGHT.toFloat(), matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(AppShapes.large)
             Crossfade(card, animationSpec = if (ui.reduceAnimation) snap() else tween(260), label = "card") { b ->
                 if (b != null) {
                     Image(b.asImageBitmap(), "Your Replay card", frame)

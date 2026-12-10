@@ -1,4 +1,5 @@
 import type { Innertube, Types } from 'youtubei.js/web';
+import type { YtFetchParams } from '@opentune/shared/bridge';
 import { getBridge } from '@/extension/bridge';
 import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
 import { trackLog } from '../trackLog';
@@ -127,6 +128,21 @@ function decodeBase64(base64: string): Uint8Array<ArrayBuffer> {
 }
 
 /** InnerTube calls through the extension, signed as the chosen channel; the rest as simpleRequestFetch. */
+const SIGNED_CALL_TIMEOUT_MS = 50_000;
+
+/** What a signed InnerTube call sends the extension (`yt.fetch` with `auth`), which lib/validate.ts checks there. */
+export async function signedBridgeParams(input: RequestInfo | URL, init?: RequestInit): Promise<YtFetchParams> {
+  const request = input instanceof Request ? input : null;
+  const url = new URL(request ? request.url : input.toString());
+  const method = (init?.method ?? request?.method ?? 'GET').toUpperCase() as 'GET' | 'POST';
+  const headers: Record<string, string> = {};
+  new Headers(init?.headers ?? request?.headers).forEach((value, key) => (headers[key] = value));
+  let body = init?.body ?? undefined;
+  if (body === undefined && request && method !== 'GET') body = await request.text();
+  if (body != null && typeof body !== 'string') body = await new Response(body).text();
+  return { url: url.toString(), method, headers, ...(typeof body === 'string' && { body }), auth: true };
+}
+
 async function signedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = input instanceof Request ? input : null;
   const url = new URL(request ? request.url : input.toString());
@@ -134,18 +150,11 @@ async function signedFetch(input: RequestInfo | URL, init?: RequestInit): Promis
 
   const bridge = getBridge();
   if (!bridge) throw new Error('Signed-in requests need the OpenBlast extension');
-  const method = (init?.method ?? request?.method ?? 'GET').toUpperCase() as 'GET' | 'POST';
-  const headers: Record<string, string> = {};
-  new Headers(init?.headers ?? request?.headers).forEach((value, key) => (headers[key] = value));
-  let body = init?.body ?? undefined;
-  if (body === undefined && request && method !== 'GET') body = await request.text();
-  if (body != null && typeof body !== 'string') body = await new Response(body).text();
-
-  const response = await bridge.call(
-    'yt.fetch',
-    { url: url.toString(), method, headers, ...(typeof body === 'string' && { body }), auth: true },
-    { ...(init?.signal && { signal: init.signal }) },
-  );
+  // The extension may first have to read the account (up to 20 s, lib/ytAuth.ts), then make the request (25 s).
+  const response = await bridge.call('yt.fetch', await signedBridgeParams(input, init), {
+    timeoutMs: SIGNED_CALL_TIMEOUT_MS,
+    ...(init?.signal && { signal: init.signal }),
+  });
   const payload = response.bodyEncoding === 'base64' ? decodeBase64(response.body) : response.body;
   return new Response(response.status === 204 || response.status === 304 ? null : payload, {
     status: response.status,
@@ -176,36 +185,25 @@ async function create(fetch: typeof globalThis.fetch = simpleRequestFetch): Prom
   };
 
   const firstRun = await isFirstRun();
-  const hasBridge = getBridge() !== null;
-  let yt: Innertube;
   try {
-    yt = await Innertube.create({
+    const yt = await Innertube.create({
       cache: new UniversalCache(true),
       fetch,
-      retrieve_player: hasBridge,
+      retrieve_player: true,
     });
-  } catch (initialError) {
-    // If retrieving the player script failed (e.g. YouTube changed player bundle URL or offline),
-    // fall back cleanly to running without the player script so browsing, exploration, and search work reliably
-    trackLog.w(`InnerTube create with player failed: ${String(initialError)}; falling back without player`);
-    try {
-      yt = await Innertube.create({
-        cache: new UniversalCache(false),
-        fetch,
-        retrieve_player: false,
-      });
-    } catch (error) {
-      if (firstRun) indexedDB.deleteDatabase('youtubei.js');
-      trackLog.e(`InnerTube failed to start: ${String(error)}`);
-      throw error;
-    }
+    const client = yt.session.context.client;
+    trackLog.i(
+      `InnerTube ready in ${Math.round(performance.now() - started)}ms ` +
+        `(${client.clientName} ${client.clientVersion}, player ${yt.session.player?.player_id ?? 'none'})`,
+    );
+    return yt;
+  } catch (error) {
+    // YouTube.js falls back to a locally generated session when /sw.js_data
+    // fails on the very first run, and those sessions fail playback later.
+    // Dropping its cache makes the next start retry for real (Kira does this).
+    if (firstRun) indexedDB.deleteDatabase('youtubei.js');
+    trackLog.e(`InnerTube failed to start: ${String(error)}`);
+    throw error;
   }
-
-  const client = yt.session.context.client;
-  trackLog.i(
-    `InnerTube ready in ${Math.round(performance.now() - started)}ms ` +
-      `(${client.clientName} ${client.clientVersion}, player ${yt.session.player?.player_id ?? 'none'})`,
-  );
-  return yt;
 }
 

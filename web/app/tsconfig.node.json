@@ -6,18 +6,18 @@
       "DOM"
     ],
     "types": [
-      "node",
-      "vite/client"
+      "node"
     ],
     "paths": {
       "@/*": [
         "./src/*"
       ]
-    }
+    },
+    "jsx": "react-jsx"
   },
   "include": [
     "vite.config.ts",
-    "src/vite-env.d.ts",
-    "src/**/*.test.ts"
+    "src/**/*.test.ts",
+    "src/vite-env.d.ts"
   ]
 }

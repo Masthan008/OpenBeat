@@ -124,20 +124,19 @@ data class DspParams(
     val eightDPeriod: Float = 0f,
     /** Seconds for one turn of 3D sound ([Space3D]), which takes over from 8D; 0 is off. */
     val spacePeriod: Float = 0f,
-    val mono: Boolean = false,
-    /** Volume boost: 100% to 200% (VLC-style) */
+    /** 100..200 extra preamp boost from the Volume Booster slider. */
     val volumeBoostPercent: Int = 100,
 ) {
     private val eqActive: Boolean
         get() = equalizer.enabled && (
-            equalizer.bands.any { it != 0f } || equalizer.preampDb != 0f ||
-                equalizer.bassDb != 0f || equalizer.trebleDb != 0f || equalizer.balance != 0f
-            )
+                equalizer.bands.any { it != 0f } || equalizer.preampDb != 0f ||
+                        equalizer.bassDb != 0f || equalizer.trebleDb != 0f || equalizer.balance != 0f
+                )
 
     /** The headphone correction from AutoEq, when one is chosen; independent of [eqActive]. */
     private val headphone get() = equalizer.headphone?.takeIf { it.filters.isNotEmpty() }
 
-    val isNeutral: Boolean get() = !eqActive && headphone == null && bassBoost == 0 && !spatial && !clarity && outputGainDb == 0f && eightDPeriod <= 0f && spacePeriod <= 0f && !mono && volumeBoostPercent == 100
+    val isNeutral: Boolean get() = !eqActive && headphone == null && bassBoost == 0 && !spatial && !clarity && outputGainDb == 0f && eightDPeriod <= 0f && spacePeriod <= 0f && volumeBoostPercent == 100
 
     /**
      * Whether anything in the chain can push a sample past full scale. Only
@@ -146,8 +145,8 @@ data class DspParams(
      */
     val canBoost: Boolean
         get() = volumeBoostPercent > 100 || spatial || clarity || bassBoost > 0 || eightDPeriod > 0f || spacePeriod > 0f || headphone?.filters?.any { it.gainDb > 0 } == true || (eqActive && (
-            equalizer.preampDb > 0 || equalizer.bassDb > 0 || equalizer.trebleDb > 0 || equalizer.bands.any { it > 0 }
-            ))
+                equalizer.preampDb > 0 || equalizer.bassDb > 0 || equalizer.trebleDb > 0 || equalizer.bands.any { it > 0 }
+                ))
 
     /** The filter stages to run, given the sample rate. */
     fun stages(sampleRate: Int): List<() -> Biquad> {
@@ -245,6 +244,36 @@ class DspAudioProcessor : BaseAudioProcessor() {
     @Volatile
     var params: DspParams = DspParams()
 
+    /**
+     * The bass's level, set by a mix while one song blends into the next, so the two basslines
+     * and kick drums are traded over rather than heard on top of each other (see [BassSwap]):
+     * 1 leaves the sound untouched, 0 takes the bass away. It glides to each new value.
+     */
+    @Volatile
+    var bassGain: Float = 1f
+
+    /** The level of the rest of the sound, above the bass, while a mix trades the bass over; 1 untouched. */
+    @Volatile
+    var restGain: Float = 1f
+
+    private var bass: BassSwap? = null
+
+    /** The sound is whole and no swap is fading in or out: the samples needn't come through here for it. */
+    val bassIdle: Boolean get() = bassGain >= 0.999f && restGain >= 0.999f && (bass?.idle ?: true)
+
+    /**
+     * Measures how long the sound has been silent (see [measure], which the sink calls for
+     * every buffer). A song's silent ending is seen as it's decoded, before it's heard, so a
+     * mix can skip it. Stops counting when no sound arrives at all (the end of the file), so
+     * the last loud moment of a song is never taken for silence.
+     */
+    @Volatile var meter = false
+    /** Consecutive silent frames processed; 0 when the last ones carried sound. */
+    @Volatile var silentFrames = 0L
+        private set
+    @Volatile var meterRate = 0
+        private set
+
     private var applied: DspParams? = null
     private var channels = 0
     private var sampleRate = 0
@@ -265,9 +294,14 @@ class DspAudioProcessor : BaseAudioProcessor() {
         }
         channels = inputAudioFormat.channelCount
         sampleRate = inputAudioFormat.sampleRate
+        meterRate = sampleRate
+        silentFrames = 0
+        silentFromUs = C.TIME_UNSET
+        heardSilentMs = 0L
         isFloat = enc == C.ENCODING_PCM_FLOAT
         frame = FloatArray(channels)
         ns = FloatArray(channels)
+        bass = if (sampleRate > 0 && channels > 0) BassSwap(sampleRate, channels) else null
         space = if (sampleRate > 0) Space3D(sampleRate) else null
         applied = null
         return inputAudioFormat
@@ -288,15 +322,6 @@ class DspAudioProcessor : BaseAudioProcessor() {
         val p = params
         if (p !== applied) rebuild(p)
         val size = inputBuffer.remaining()
-        // The song's loudness for the on-screen lights, read without moving the buffer.
-        if (com.opentune.playback.AudioLevels.listening && channels > 0) {
-            val view = inputBuffer.duplicate().order(inputBuffer.order())
-            val base = view.position()
-            val width = if (isFloat) 4 else 2
-            com.opentune.playback.AudioLevels.measure(size / (channels * width), channels, sampleRate) { i ->
-                if (isFloat) view.getFloat(base + i * 4) else view.getShort(base + i * 2) / 32768f
-            }
-        }
         val out = replaceOutputBuffer(size)
         if (silenced) {
             // Casting: the phone keeps time for the queue while another device makes the sound.
@@ -306,7 +331,12 @@ class DspAudioProcessor : BaseAudioProcessor() {
             return
         }
         val gain = masterGain
-        if (p.isNeutral || channels == 0) {
+        val swap = bass
+        swap?.bass = bassGain
+        swap?.rest = restGain
+
+        val swapIdle = swap == null || swap.idle
+        if ((p.isNeutral && swapIdle) || channels == 0) {
             if (gain >= 0.999f || channels == 0) {
                 out.put(inputBuffer)
             } else if (isFloat) {
@@ -326,7 +356,8 @@ class DspAudioProcessor : BaseAudioProcessor() {
         }
         val bytesPerFrame = channels * if (isFloat) 4 else 2
         val frames = size / bytesPerFrame
-        val pre = p.preampGain
+        val boost = if (p.volumeBoostPercent > 100) (p.volumeBoostPercent / 100f) else 1f
+        val pre = p.preampGain * boost
         val balance = p.balance
         val leftGain = if (balance > 0) 1 - balance else 1f
         val rightGain = if (balance < 0) 1 + balance else 1f
@@ -335,6 +366,7 @@ class DspAudioProcessor : BaseAudioProcessor() {
             for (c in 0 until channels) {
                 frame[c] = if (isFloat) inputBuffer.getFloat() else inputBuffer.getShort() / 32768f
             }
+            if (!swapIdle) swap.process(frame)
             processFrame(p, pre, leftGain, rightGain, limit)
             val d = nextTriangularDither()
             for (c in 0 until channels) {
@@ -377,18 +409,13 @@ class DspAudioProcessor : BaseAudioProcessor() {
     }
 
     private fun processFrame(p: DspParams, pre: Float, leftGain: Float, rightGain: Float, limit: Boolean) {
-        val boost = if (p.volumeBoostPercent > 100) (p.volumeBoostPercent / 100f) else 1f
         for (c in 0 until channels) {
-            var x = (frame[c] * pre * boost).toDouble()
+            var x = (frame[c] * pre).toDouble()
             for (f in filters[c]) x = f.process(x)
             frame[c] = x.toFloat()
         }
         if (channels == 2) {
-            if (p.mono) {
-                val m = (frame[0] + frame[1]) * 0.5f
-                frame[0] = m
-                frame[1] = m
-            } else if (p.spatial) {
+            if (p.spatial) {
                 val mid = (frame[0] + frame[1]) * 0.5f
                 val side = (frame[0] - frame[1]) * 0.5f * SPATIAL_WIDTH
                 frame[0] = mid + side
@@ -451,10 +478,73 @@ class DspAudioProcessor : BaseAudioProcessor() {
         frame[1] = outR
     }
 
+    /**
+     * Counts [input]'s frames into [silentFrames] if it's silent: under about −50 dBFS across the
+     * buffer (a quiet recording's hiss, a room), with no sample above −40 dBFS. Read from the
+     * decoder's samples, as they come, ahead of being heard; [encoding] and [channels] are theirs.
+     */
+    fun measure(input: ByteBuffer, encoding: Int, channels: Int, timeUs: Long = C.TIME_UNSET, heardUs: Long = C.TIME_UNSET) {
+        if (channels <= 0) return
+        val wasSilent = silentFrames
+        val view = input.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val base = view.position()
+        val width = PrecisionAudioSink.bytesPerSample(encoding)
+        if (width == 0) return
+        val samples = view.remaining() / width
+        if (samples == 0) return
+        var sum = 0.0
+        var peak = 0f
+        var count = 0
+        // Every second sample is plenty to tell music from silence, and costs little.
+        var i = 0
+        while (i < samples) {
+            val at = base + i * width
+            val v = abs(when (encoding) {
+                C.ENCODING_PCM_16BIT -> view.getShort(at) / 32768f
+                C.ENCODING_PCM_FLOAT -> view.getFloat(at)
+                C.ENCODING_PCM_32BIT -> (view.getInt(at) / 2147483648.0).toFloat()
+                C.ENCODING_PCM_24BIT -> view.getShort(at + 1) / 32768f
+                else -> ((view.get(at).toInt() and 0xFF) - 128) / 128f
+            })
+            sum += v * v
+            if (v > peak) peak = v
+            count++
+            i += 2
+        }
+        val loud = peak > SILENT_PEAK || sum / count > SILENT_POWER
+        silentFrames = if (loud) 0 else silentFrames + samples / channels
+        // Where in the song the silence began, and how much of it has been heard by now: the
+        // output plays what's decoded a good part of a second later.
+        if (loud) silentFromUs = C.TIME_UNSET
+        else if (wasSilent == 0L) silentFromUs = timeUs
+        val from = silentFromUs
+        heardSilentMs = when {
+            loud -> 0L
+            from != C.TIME_UNSET && heardUs != C.TIME_UNSET && heardUs != Long.MIN_VALUE -> ((heardUs - from) / 1000).coerceAtLeast(0L)
+            // Not known how far ahead the output is: taken to be as far as it usually is.
+            meterRate > 0 -> (silentFrames * 1000 / meterRate - UNKNOWN_LEAD_MS).coerceAtLeast(0L)
+            else -> 0L
+        }
+    }
+
+    /** Where the silence now being decoded began, in the song's stream time; unset while there's sound. */
+    private var silentFromUs = C.TIME_UNSET
+
+    /**
+     * How long the sound has been silent as it's heard, not as it's decoded (see [silentFrames]):
+     * a silence only counts once the output has reached it. What a mix's guard goes by, so a
+     * quiet moment isn't acted on before it's heard, nor taken for longer than it is.
+     */
+    @Volatile var heardSilentMs = 0L
+        private set
+
     override fun onFlush() {
+        silentFrames = 0
+        silentFromUs = C.TIME_UNSET
+        heardSilentMs = 0L
         filters.forEach { ch -> ch.forEach { it.reset() } }
+        bass?.reset()
         space?.reset()
-        com.opentune.playback.AudioLevels.flush()
     }
 
     override fun onReset() {
@@ -465,6 +555,13 @@ class DspAudioProcessor : BaseAudioProcessor() {
     companion object {
         /** While true, every processor puts out silence; set while casting. */
         @Volatile var silenced = false
+
+        /** About −50 dBFS: a stretch whose power is below this, and whose loudest sample is below [SILENT_PEAK], is silence. */
+        private const val SILENT_POWER = 1e-5
+        /** About −40 dBFS. */
+        private const val SILENT_PEAK = 0.01f
+        /** How far ahead of being heard the sound is decoded, where the output can't say: about its usual buffer. */
+        private const val UNKNOWN_LEAD_MS = 300L
 
         /** A volume the sleep timer turns down as it winds down; 1 the rest of the time. */
         @Volatile var masterGain = 1f

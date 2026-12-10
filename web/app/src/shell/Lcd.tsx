@@ -1,4 +1,5 @@
 import { Maximize2 } from 'lucide-react';
+import { useTrackContextMenu } from '@/components/music/TrackMenu';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { LogoMark } from '@/components/icons/LogoMark';
@@ -16,7 +17,7 @@ import { albumPageFor, artistPageFor } from './nowPlayingLinks';
 import { useScrubber } from './useScrubber';
 
 // The title and each artist: plain until hovered, then underlined on their own.
-export const pageLink = 'cursor-pointer text-start hover:underline focus-visible:underline aria-busy:cursor-progress';
+export const pageLink = 'ot-link cursor-pointer text-start aria-busy:cursor-progress';
 
 /**
  * A name in the LCD that opens a page: a plain link when the page is known,
@@ -103,6 +104,12 @@ export function Lcd() {
     return entry && entry.videoId === s.nowPlaying?.videoId ? entry : null;
   });
   const video = useHasVideo(nowPlaying?.videoId);
+  const context = useTrackContextMenu(
+    track ??
+      (nowPlaying
+        ? { videoId: nowPlaying.videoId, title: nowPlaying.title, artists: nowPlaying.artist ? [{ name: nowPlaying.artist, id: null }] : [], album: null, durationSec: nowPlaying.durationSec || null, explicit: false, thumbnail: nowPlaying.artworkUrl, index: null, plays: null }
+        : null),
+  );
 
   if (!nowPlaying) {
     return (
@@ -117,7 +124,9 @@ export function Lcd() {
   return (
     <div
       className={`group/lcd relative grid h-full items-center gap-x-2 pb-1.5 ${video ? 'grid-cols-[60px_minmax(0,1fr)]' : 'grid-cols-[34px_minmax(0,1fr)]'}`}
+      onContextMenu={context.onContextMenu}
     >
+      {context.menu}
       {/* As Apple's: the artwork opens the full-screen player, with an expand glyph on hover. */}
       <button
         // A music video plays here in small, at 16:9.
@@ -133,7 +142,7 @@ export function Lcd() {
             alt=""
             referrerPolicy="no-referrer"
             decoding="async"
-            className="size-full object-cover opacity-0 transition-opacity duration-200 ease-in data-loaded:opacity-100"
+            className="size-full object-cover opacity-0 transition-opacity duration-200 ease-out data-loaded:opacity-100"
             onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
           />
         )}
@@ -166,7 +175,16 @@ export function Lcd() {
           <span className={titleClass}>{status === 'loading' ? 'Loading…' : ''}</span>
         )}
         {status === 'error' ? (
-          <span className="truncate type-callout-medium text-key">{error}</span>
+          // What went wrong, and the two ways on: load it again, or move to the next song.
+          <span className="flex min-w-0 items-center gap-2 type-callout-medium">
+            <span className="min-w-0 truncate text-key" title={error ?? undefined}>{error}</span>
+            <button className="ot-link flex-none text-primary" onClick={() => usePlayer.getState().togglePlay()}>
+              Try Again
+            </button>
+            <button className="ot-link flex-none text-primary" onClick={() => usePlayer.getState().next()}>
+              Skip
+            </button>
+          </span>
         ) : (
           <span className="truncate type-callout-medium text-secondary">
             {artist ? <Credits videoId={videoId} line={artist} artists={track?.artists ?? []} /> : status === 'loading' ? 'Loading…' : ''}

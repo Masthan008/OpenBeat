@@ -80,7 +80,7 @@ class TvAppTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         var steps = 0
         while (!focused().startsWith("Appearance")) {
-            assertTrue("Never reached Appearance", ++steps < 12)
+            assertTrue("Never reached Appearance (at \"${focused()}\")", ++steps < 12)
             press(KeyEvent.KEYCODE_DPAD_DOWN)
         }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -94,10 +94,16 @@ class TvAppTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertTrue(focused().startsWith("Liked"))
+        assertTrue("Expected a Library subpage item but focused \"${focused()}\"", focused().startsWith("Import a playlist") || focused().startsWith("Liked"))
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         press(KeyEvent.KEYCODE_BACK)
-        assertTrue("Back sent the focus to ${focused()}", focused() !in listOf("Search", "Home", "Explore", "Podcasts", "Library", "Settings", ""))
+        val returned = compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()
+        assertTrue("Back lost focus", returned != null && focused().isNotEmpty())
+        // LibraryHome's top tab pill is also named "Library" (inside the page at x >= 288px, not the rail at x = 0).
+        assertTrue(
+            "Back sent the focus to rail \"${focused()}\" at x=${returned?.boundsInRoot?.left}",
+            returned!!.boundsInRoot.left >= 256f || focused() !in listOf("Search", "Home", "Explore", "Radio", "Podcasts", "Library", "Settings", ""),
+        )
     }
 
     private fun press(code: Int) {

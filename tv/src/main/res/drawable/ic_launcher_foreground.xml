@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The OpenTune mark: a sound wave poured like liquid, its peaks leaning
+     as they rise. It reads the same turned upside down. Kept inside the
+     66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M 28,58 C 28,39 39,26 54,26 C 69,26 80,39 80,58 L 75,58 C 75,42 65,31 54,31 C 43,31 33,42 33,58 Z M 24.75,52.25 A 3.25,3.25 0 0 1 31.25,52.25 L 31.25,63.75 A 3.25,3.25 0 0 1 24.75,63.75 Z M 76.75,52.25 A 3.25,3.25 0 0 1 83.25,52.25 L 83.25,63.75 A 3.25,3.25 0 0 1 76.75,63.75 Z M 37.90,49.10 A 2.10,2.10 0 0 1 42.10,49.10 L 42.10,58.90 A 2.10,2.10 0 0 1 37.90,58.90 Z M 44.75,43.25 A 2.25,2.25 0 0 1 49.25,43.25 L 49.25,64.75 A 2.25,2.25 0 0 1 44.75,64.75 Z M 51.50,37.50 A 2.50,2.50 0 0 1 56.50,37.50 L 56.50,70.50 A 2.50,2.50 0 0 1 51.50,70.50 Z M 58.75,43.25 A 2.25,2.25 0 0 1 63.25,43.25 L 63.25,64.75 A 2.25,2.25 0 0 1 58.75,64.75 Z M 65.90,49.10 A 2.10,2.10 0 0 1 70.10,49.10 L 70.10,58.90 A 2.10,2.10 0 0 1 65.90,58.90 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="36"
+                android:endX="54"
+                android:endY="72"
+                android:startColor="#FFFFFFFF"
+                android:endColor="#FFFFFFFF" />
+        </aapt:attr>
+    </path>
+</vector>

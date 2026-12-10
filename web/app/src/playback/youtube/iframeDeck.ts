@@ -1,4 +1,18 @@
-import { cleanVideoId } from '@/data/music/mappers';
+/** Strips MPED prefixes, URLs, and query parameters to return a clean 11-char YouTube video ID. */
+function cleanVideoId(rawId: string | null | undefined): string | null {
+  if (!rawId || typeof rawId !== 'string') return null;
+  const trimmed = rawId.trim();
+  if (!trimmed || /^(MPRE|VL|PL|UC|RD|OLAK)/i.test(trimmed)) return null;
+  const vMatch = trimmed.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+  if (vMatch) return vMatch[1]!;
+  const shortMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  if (shortMatch) return shortMatch[1]!;
+  if (/^MPED/i.test(trimmed) && trimmed.length >= 15) {
+    const candidate = trimmed.replace(/^MPED/i, '');
+    if (/^[a-zA-Z0-9_-]{11}$/.test(candidate.slice(0, 11))) return candidate.slice(0, 11);
+  }
+  return /^[a-zA-Z0-9_-]{11}$/.test(trimmed) ? trimmed : null;
+}
 
 /**
  * Background YouTube IFrame Audio Deck.

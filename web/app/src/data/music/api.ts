@@ -1,8 +1,9 @@
-import type { YTMusic, YTNodes } from 'youtubei.js/web';
+import { YTMusic, type YTNodes } from 'youtubei.js/web';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
-import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
+import { tidyHomeResponse } from './homeShelves';
+import { isConnectPlaylistTitle, LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 import {
   mapAlbum,
   mapArtist,
@@ -60,9 +61,23 @@ function homePage(feed: YTMusic.HomeFeed): Paged<Shelf[]> {
   };
 }
 
+/**
+ * Home, as yt.music.getHomeFeed() reads it, but with each response tidied first (homeShelves.ts):
+ * one shelf YouTube.js doesn't know would otherwise fail the whole page. The feed's own requests
+ * for more pages go through the same tidying.
+ */
 export async function fetchHome(): Promise<Paged<Shelf[]>> {
   const yt = await getMusicClient();
-  return homePage(await yt.music.getHomeFeed());
+  const actions = yt.actions;
+  const tidied = new Proxy(actions, {
+    get(target, key, receiver) {
+      if (key === 'execute') return async (...args: Parameters<typeof actions.execute>) => tidyHomeResponse(await target.execute(...args));
+      const value = Reflect.get(target, key, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const response = await tidied.execute('/browse', { browseId: 'FEmusic_home', client: 'YTMUSIC' });
+  return homePage(new YTMusic.HomeFeed(response, tidied));
 }
 
 /** The New page: YouTube Music's Explore, minus its podcast and mood carousels (mappers drop those). */
@@ -190,13 +205,20 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
   const grids = memo?.getType(YTNodes.Grid) ?? [];
   const lists = [...(memo?.getType(YTNodes.MusicShelf) ?? []), ...(memo?.getType(YTNodes.MusicPlaylistShelf) ?? [])];
   const carousels = memo?.getType(YTNodes.MusicCarouselShelf) ?? [];
-  const page = mapBrowse({ sections: [...grids, ...lists, ...carousels] }, title);
+  const page = withoutConnect(mapBrowse({ sections: [...grids, ...lists, ...carousels] }, title));
   // History is several lists ("Today", "Yesterday"); the rest is one grid or one list.
   const token = (grids[0]?.continuation ?? (lists.length === 1 ? lists[0]?.continuation : null)) || null;
   return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
 }
 
 const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
+
+/** Connect's playlist is only a place for its secret: left out of the library. */
+const withoutConnect = (page: BrowsePage): BrowsePage => ({
+  ...page,
+  grid: page.grid.filter((item) => !isConnectPlaylistTitle(item.title)),
+  shelves: page.shelves.map((shelf) => ({ ...shelf, items: shelf.items.filter((item) => !isConnectPlaylistTitle(item.title)) })),
+});
 
 async function libraryContinuation(token: string, title: string): Promise<Paged<BrowsePage>> {
   const yt = await getSignedInnertube();
@@ -210,7 +232,7 @@ async function libraryContinuation(token: string, title: string): Promise<Paged<
       : { type: 'MusicShelf', contents: contents?.contents ?? [] };
   const next = contents?.continuation || null;
   return {
-    data: mapBrowse({ sections: [section] }, title),
+    data: withoutConnect(mapBrowse({ sections: [section] }, title)),
     next: next ? () => orEnd(() => libraryContinuation(next, title), emptyPage(title)) : null,
   };
 }
@@ -242,6 +264,12 @@ export async function setTrackLiked(videoId: string, liked: boolean): Promise<vo
 export async function setListSaved(playlistId: string, saved: boolean): Promise<void> {
   const yt = await getSignedInnertube();
   await yt.actions.execute(saved ? '/like/like' : '/like/removelike', { target: { playlistId }, client: 'YTMUSIC' });
+}
+
+/** Subscribe to an artist's channel on the signed-in account, or stop, as YouTube Music's button does. */
+export async function setArtistSubscribed(channelId: string, subscribed: boolean): Promise<void> {
+  const yt = await getSignedInnertube();
+  await yt.actions.execute(subscribed ? '/subscription/subscribe' : '/subscription/unsubscribe', { channelIds: [channelId], client: 'YTMUSIC' });
 }
 
 export interface PlaylistOption {

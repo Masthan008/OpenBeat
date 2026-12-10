@@ -16,7 +16,7 @@ import org.jflac.FLACDecoder
 import org.jflac.io.RandomFileInputStream
 import org.jflac.metadata.StreamInfo
 
-/** A song playing, whichever way: JavaFX for YouTube, JioSaavn and servers, [FlacEngine] for lossless files. */
+/** A song playing: [FfmpegEngine] on the bus for everything, [FlacEngine] for a bit-perfect FLAC. */
 internal interface Engine {
     fun play()
     fun pause()
@@ -28,7 +28,7 @@ internal interface Engine {
     fun dispose()
 }
 
-/** Where decoded samples go: the sound card, or in tests a stand-in. */
+/** Where a bit-perfect FLAC's samples go: the device through miniaudio, Java Sound, or in tests a stand-in. */
 internal interface PcmOut {
     /** Opens for [format], or for 16-bit at the same rate when the card won't take more; the format it opened. */
     fun open(format: AudioFormat): AudioFormat
@@ -45,16 +45,18 @@ internal interface PcmOut {
     fun setGainDb(db: Float): Boolean
 }
 
-/** The computer's default output, through Java Sound, at the song's own rate and depth when it takes them. */
+/** The computer's output (the chosen device, else the default), through Java Sound, at the song's own rate and depth when it takes them. */
 internal class SoundCard : PcmOut {
     private var line: SourceDataLine? = null
 
     override fun open(format: AudioFormat): AudioFormat {
-        val tries = listOf(format, AudioFormat(format.sampleRate, 16, format.channels, true, false), AudioFormat(format.sampleRate, 16, 2, true, false), AudioFormat(48000f, 16, 2, true, false), AudioFormat(44100f, 16, 2, true, false)).distinct()
+        val tries = listOf(format, AudioFormat(format.sampleRate, 16, format.channels, true, false)).distinct()
         var last: Exception? = null
         for (f in tries) {
             try {
-                val l = AudioSystem.getLine(DataLine.Info(SourceDataLine::class.java, f)) as SourceDataLine
+                // The device chosen in Settings, or the system's default.
+                val info = DataLine.Info(SourceDataLine::class.java, f)
+                val l = (AudioDevices.mixer()?.takeIf { it.isLineSupported(info) }?.getLine(info) ?: AudioSystem.getLine(info)) as SourceDataLine
                 // Half a second of sound in hand: enough to ride out a busy moment, little to wait for on a seek.
                 l.open(f, (f.frameRate * f.frameSize / 2).toInt())
                 line = l
@@ -83,7 +85,7 @@ internal class SoundCard : PcmOut {
 }
 
 /**
- * A FLAC file from an add-on, played bit for bit where the volume is full:
+ * A FLAC file from an add-on, with bit-perfect lossless on, played bit for bit where the volume is full:
  * decoded here (jflac) and sent to the sound card at the file's own sample
  * rate and bit depth. The file is saved to a temporary file as it arrives;
  * playing starts as soon as the first frames are in, and a seek within the
@@ -109,6 +111,9 @@ internal class FlacEngine(
     @Volatile private var complete = false
     @Volatile private var failed: String? = null
     @Volatile private var disposed = false
+    /** The download's thread and the player's have finished with the file. */
+    @Volatile private var fetched = false
+    @Volatile private var played = false
     @Volatile private var paused = !autoplay
     @Volatile private var seekRequest: Long? = null
     /** Where a seek is going, said as the position until its first sound plays. */
@@ -128,6 +133,14 @@ internal class FlacEngine(
 
     private val download = Thread({ fetch() }, "flac-download").apply { isDaemon = true; start() }
     private val player = Thread({ run() }, "flac-play").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
+
+    /** Whether the device opened for this app alone (WASAPI or ALSA exclusive mode). */
+    val exclusive: Boolean get() = (out as? NativePcmOut)?.isExclusive == true
+
+    /** Waits up to [ms] for the device to be closed after [dispose], so another output can take it. */
+    fun awaitClosed(ms: Long) {
+        runCatching { player.join(ms) }
+    }
 
     /** Whether the whole file is saved, so a seek anywhere is immediate. */
     internal val arrivedAll: Boolean get() = complete
@@ -155,7 +168,18 @@ internal class FlacEngine(
             if (!disposed) failed = e.message ?: "the download stopped"
         } finally {
             synchronized(lock) { lock.notifyAll() }
+            fetched = true
+            tidy()
         }
+    }
+
+    /**
+     * Deletes the saved file once the engine is disposed and neither thread has it open (Windows
+     * won't delete an open file). Each of the three calls this as it finishes; the last one deletes.
+     * Left until the app quit, a long listen filled the temp folder with a whole FLAC per song.
+     */
+    private fun tidy() = synchronized(file) {
+        if (disposed && fetched && played) file.delete()
     }
 
     /** The saved file, read as it grows: waits for more rather than ending early. */
@@ -204,7 +228,8 @@ internal class FlacEngine(
             if (!disposed) onError(e.message ?: "couldn't play the file")
         } finally {
             out.close()
-            if (disposed) file.delete()
+            played = true
+            tidy()
         }
     }
 
@@ -224,8 +249,7 @@ internal class FlacEngine(
      */
     private fun play(decoder: FLACDecoder, si: StreamInfo, from: Long, fixed: Long?): Long? {
         val inFrame = si.channels * si.bitsPerSample / 8
-        val outBits = output!!.sampleSizeInBits
-        val outChannels = output!!.channels
+        val outFrame = si.channels * (output!!.sampleSizeInBits / 8)
         var sample = from
         // Before the first sound, follow the other engine; after it, a seek's own target.
         var target = fixed ?: msToSample(startAtMs())
@@ -267,23 +291,15 @@ internal class FlacEngine(
             var bytes = pcm.data
             var off = skip * inFrame
             var len = (frames - skip) * inFrame
-            if (outBits != si.bitsPerSample) {
+            if (outFrame != inFrame) {
                 // The card took 16-bit only: 24-bit samples rounded with TPDF dither.
                 val n = (frames - skip) * si.channels
                 if (converted.size < n * 2) converted = ByteArray(n * 2)
                 to16(bytes, off, n, converted)
                 bytes = converted; off = 0; len = n * 2
-            }
-            if (si.channels == 1 && outChannels == 2 && (outBits == 16 || outBits != si.bitsPerSample)) {
-                val stereoBytes = ByteArray(len * 2)
-                monoToStereo16(bytes, off, frames - skip, stereoBytes)
-                bytes = stereoBytes; off = 0; len = stereoBytes.size
-            }
-            if (softGain != 1.0) {
-                if (off != 0 || len != bytes.size) {
-                    bytes = bytes.copyOfRange(off, off + len); off = 0
-                }
-                scale(bytes, outBits, softGain)
+            } else if (softGain != 1.0) {
+                bytes = bytes.copyOfRange(off, off + len); off = 0
+                scale(bytes, si.bitsPerSample, softGain)
             }
             if (!write(bytes, off, len)) return seekRequest.also { seekRequest = null; out.flush() }
             if (!started) {
@@ -361,7 +377,11 @@ internal class FlacEngine(
         runCatching { input?.close() }
         synchronized(lock) { lock.notifyAll() }
         download.interrupt()
+        tidy()
     }
+
+    /** For tests: the file the download is saved to. */
+    internal val savedFile: File get() = file
 
     internal companion object {
         /** 24-bit little-endian samples to 16-bit, with triangular dither so the rounding is noise, not distortion. */
@@ -374,17 +394,6 @@ internal class FlacEngine(
                 val s = ((v + dither) / 256.0).roundToInt().coerceIn(-32768, 32767)
                 dst[i * 2] = s.toByte()
                 dst[i * 2 + 1] = (s shr 8).toByte()
-            }
-        }
-
-        /** Upmixes mono 16-bit little-endian samples to stereo so single-channel tracks play properly. */
-        fun monoToStereo16(src: ByteArray, off: Int, count: Int, dst: ByteArray) {
-            for (i in 0 until count) {
-                val s0 = src[off + i * 2]
-                val s1 = src[off + i * 2 + 1]
-                val p = i * 4
-                dst[p] = s0; dst[p + 1] = s1
-                dst[p + 2] = s0; dst[p + 3] = s1
             }
         }
 

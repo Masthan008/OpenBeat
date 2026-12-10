@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.opentune.data.model.Song
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -63,6 +64,20 @@ class AddonResolverTest {
         assertTrue(calls.any { "bad.example" in it } && calls.any { "last.example" in it })
         calls.clear(); AddonStore.move(AddonStore.addons.value.last().key, -2)
         assertEquals("last", resolve()!!.provider)
+    }
+
+    @Test fun verifiesFlacFromOnlyItsStreamInfoHeader() = runBlocking {
+        add("precise")
+        val sizes = mutableListOf<Int>()
+        val result = AddonResolver.resolve(song, 180000, clientFor = ::client,
+            probe = { _, size, prefix ->
+                assertTrue(prefix)
+                sizes += size
+                header(24, 96_000).copyOf(size)
+            })!!
+        assertEquals(listOf(42), sizes)
+        assertEquals(24, result.bits)
+        assertEquals(96_000, result.sampleRate)
     }
     @Test fun disabledGatedAndStreamingOnlySourcesReceiveNoDownloadRequests() = runBlocking {
         add("disabled"); AddonStore.enable(AddonStore.addons.value.first().key, false)
@@ -150,7 +165,7 @@ class AddonResolverTest {
             probe = { url, _, _ -> if ("slow" in url) { kotlinx.coroutines.delay(1_500); header(16, 44_100) } else header(24, 96_000) })!!
         // The first verified file is handed over at once, not after the others had their say...
         assertEquals("fast", result.provider)
-        assertTrue((System.nanoTime() - started) / 1_000_000 < 1_500)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 1_200)
         // ...and the slower one, though not better, still arrives as a fallback.
         assertEquals("slow", kotlinx.coroutines.withTimeout(10_000) { late.await() }.provider)
     }
@@ -243,5 +258,35 @@ class AddonResolverTest {
         assertTrue(AddonResolver.notePaused("paused-test", AddonHttp.Failure(503, 21_600, paused = true)))
         assertTrue(AddonResolver.paused("paused-test"))
         assertFalse(AddonResolver.paused("another"))
+    }
+
+    /**
+     * The shape that played in BitChord and not here: a YouTube title with the film in it and one
+     * singer credited, against a catalogue listing the plain title, both singers and a master a
+     * few seconds longer, served as a FLAC with an ID3 tag in front.
+     */
+    @Test fun aPackagedTitleAndPartialCreditFindTheTaggedFlac() = runBlocking {
+        add("unified")
+        val searched = mutableListOf<String>()
+        val packaged = Song(videoId = "paniyon", title = "Paniyon Sa (From \"Satyamev Jayate\")", artist = "Atif Aslam", thumbnailUrl = null)
+        val client = AddonClient("https://unified.example/", { url ->
+            when {
+                "manifest.json" in url -> """{"id":"unified","name":"Unified","version":"1"}"""
+                "/search" in url -> {
+                    searched += url.toHttpUrl().queryParameter("q").orEmpty()
+                    """{"tracks":[{"id":"paniyon","title":"Paniyon Sa","artist":"Atif Aslam, Tulsi Kumar","album":"Satyamev Jayate","duration":249}]}"""
+                }
+                else -> """{"url":"https://cdn.example/paniyon.flac","quality":"LOSSLESS"}"""
+            }
+        })
+        val tag = ByteArray(1_010).apply { "ID3".toByteArray().copyInto(this); this[3] = 4; this[8] = 7; this[9] = 0x68 } // 1000-byte body
+        val file = tag + header(24, 48_000, seconds = 249)
+        val lines = mutableListOf<String>()
+        val result = AddonResolver.resolve(packaged, 245_000, clientFor = { client }, report = { lines += it },
+            probe = { _, size, _ -> file.copyOf(minOf(size, file.size)) })
+        assertNotNull(lines.joinToString("\n"), result)
+        assertEquals(24, result!!.bits); assertEquals(48_000, result.sampleRate)
+        assertEquals("paniyon sa atif aslam", searched.first())
+        assertTrue(lines.contains("Unified: verified FLAC"))
     }
 }

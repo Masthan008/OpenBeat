@@ -1,4 +1,4 @@
-package com.opentune.data.model
+﻿package com.opentune.data.model
 
 /** A playable YouTube Music track. */
 @kotlinx.serialization.Serializable
@@ -92,6 +92,8 @@ data class Song(
     val smartShuffle: Boolean = false,
     /** Which part of the queue this entry is in; see [com.opentune.playback.QueueTimeline]. */
     val queueTier: QueueTier = QueueTier.CONTEXT,
+    /** The "Playing from" label of the list this entry was queued from, when it was queued from one. */
+    val queueSource: String? = null,
     /** In Together Jam / Blend mode: member who suggested or queued this song. */
     val suggestedBy: String? = null,
     /** In Together Jam / Blend mode: member this song was blended / suggested for. */
@@ -116,7 +118,8 @@ enum class QueueTier { CONTEXT, USER, AUTOPLAY }
  * advertised size costs an order of magnitude more bytes than the square it
  * fills — 84kB against 7.8kB, measured on the same cover.
  *
- * Video thumbnails carry no hint and are returned unchanged.
+ * Video thumbnails carry no hint; the smallest is swapped for a bigger one
+ * when a bigger size is asked for (see [videoThumbnailAt]).
  */
 fun Song.artworkAt(px: Int): String? = thumbnailUrl.artworkAt(px)
 
@@ -162,6 +165,18 @@ fun Song.isSameTrackAs(other: Song?): Boolean {
  */
 fun Song.durationMillis(): Long = durationText.durationMillis()
 
+/**
+ * A song's length as [Song.durationText] holds it: `M:SS`, or `H:MM:SS` from an hour. Always in
+ * Western digits, whatever the app's language: [durationMillis] reads it back, and in Arabic,
+ * Persian, Bengali or Marathi a plain format() wrote digits it couldn't read, so the song had no
+ * length at all.
+ */
+fun durationTextOf(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return if (s >= 3600) String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+    else String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60)
+}
+
 /** As [Song.durationMillis], for a `M:SS` or `H:MM:SS` string on its own. */
 fun String?.durationMillis(): Long {
     val parts = this?.trim()?.takeIf { it.isNotEmpty() }?.split(":") ?: return 0L
@@ -178,10 +193,13 @@ fun String?.durationMillis(): Long {
  * As [Song.artworkAt], for artwork that isn't a track's. Each image host
  * writes the size its own way: YouTube Music in a `w…-h…` suffix, Apple in
  * the last path part (masters up to 3000px), Deezer as `…x…-` (up to 1200px),
- * and the Cover Art Archive as a fixed 250, 500 or 1200.
+ * and the Cover Art Archive as a fixed 250, 500 or 1200. A YouTube video
+ * thumbnail comes in a few fixed sizes named in its address (see
+ * [videoThumbnailAt]).
  */
 fun String?.artworkAt(px: Int): String? = this?.let { url ->
     when {
+        ".ytimg.com/" in url && YOUTUBE_THUMBNAIL.matches(url) -> videoThumbnailAt(url, px)
         ".mzstatic.com/" in url -> url.replace(APPLE_SIZE, "/${px.coerceAtMost(3000)}x${px.coerceAtMost(3000)}bb.jpg")
         ".dzcdn.net/" in url -> url.replace(DEEZER_SIZE, "/${px.coerceAtMost(1200)}x${px.coerceAtMost(1200)}-")
         "coverartarchive.org/" in url && !url.endsWith("-500") -> url.replace(CAA_SIZE, "/front-${if (px <= 250) 250 else if (px <= 500) 500 else 1200}")
@@ -189,6 +207,25 @@ fun String?.artworkAt(px: Int): String? = this?.let { url ->
     }
 }
 
+/**
+ * A YouTube video thumbnail (`i.ytimg.com/vi/<id>/<name>.jpg`) at a size
+ * nearer [px]. Each size has its own name: default 120x90, mqdefault 320x180,
+ * hqdefault 480x360, sddefault 640x480, maxresdefault 1280x720. The 120px
+ * `default` looks blurred anywhere bigger than a list row (the notification,
+ * the player), so a bigger size asks for hqdefault instead: the same 4:3
+ * shape, and made for every video. sddefault and maxresdefault aren't (they
+ * 404 for many), so they're never asked for. Anything else, mqdefault
+ * included (16:9; hqdefault would put black bars on its cover), is left as it is.
+ */
+internal fun videoThumbnailAt(url: String, px: Int): String {
+    val m = YOUTUBE_THUMBNAIL.matchEntire(url) ?: return url
+    val (base, name, ext) = m.destructured
+    if (name != "default" || px <= 120) return url
+    // Any query on the address was signed for the old name, so it goes.
+    return "${base}hqdefault.$ext"
+}
+
+private val YOUTUBE_THUMBNAIL = Regex("""(https?://i\d?\.ytimg\.com/vi(?:_webp)?/[\w-]+/)(\w+)\.(jpg|webp)(?:\?.*)?""")
 private val SIZE_HINT = Regex("""w\d+-h\d+""")
 private val APPLE_SIZE = Regex("""/\d+x\d+[a-z]*\.(?:jpg|jpeg|png|webp)$""")
 private val DEEZER_SIZE = Regex("""/\d+x\d+-""")
@@ -210,9 +247,11 @@ const val HEADER_ART_PX = 720
 /**
  * Artwork handed to the media session — the lock screen, the notification,
  * Android Auto. Generous because those surfaces draw it large and take one
- * copy: unlike a list row, nothing goes back for a better one later.
+ * copy: unlike a list row, nothing goes back for a better one later. The
+ * media card in the notification shade spans the screen, and Android keeps
+ * session artwork up to 320dp (960px at 3x) before scaling it down itself.
  */
-const val NOTIFICATION_ART_PX = 544
+const val NOTIFICATION_ART_PX = 960
 
 /**
  * Artwork for the full player — the sleeve and the full-bleed banner both, and
@@ -280,6 +319,8 @@ data class ShelfItem(
     val browseId: String?,
     /** YouTube Music's "E" badge on the card. */
     val explicit: Boolean = false,
+    /** A music video or live performance rather than the catalogue track; [thumbnailUrl] is a 16:9 frame. */
+    val video: Boolean = false,
 )
 
 /** The signed-in Google account, as YouTube Music reports it. */
@@ -333,6 +374,8 @@ data class HomeShelf(
      * in the phone's language.
      */
     val personal: Boolean = false,
+    /** Music videos or live performances, shown as wide cards. Known by its cards, not its title. */
+    val videos: Boolean = false,
 )
 
 /** A page of the Home feed, plus the token for the next one — null once exhausted. */
@@ -464,6 +507,11 @@ data class ArtistPage(
     val monthlyListenerCount: String? = null,
     /** The header's subscribe button, when the page carries one. */
     val subscription: SubscriptionState? = null,
+    /**
+     * The page's rows of music videos and of live performances, in the page's order (videos
+     * first), as wide cards. Known by their cards, not their titles.
+     */
+    val videoShelves: List<HomeShelf> = emptyList()
 )
 
 /**

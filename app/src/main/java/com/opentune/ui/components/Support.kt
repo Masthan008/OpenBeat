@@ -2,6 +2,7 @@ package com.opentune.ui.components
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,15 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +30,14 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /** Ways to back the project: a star on GitHub, or money over UPI. */
 object Support {
-    const val REPO: String = "https://github.com/Masthan008/OpenBeat"
-    const val UPI_ID = "9390160356@fam"
+    val REPO: String get() = com.opentune.data.config.RemoteConfig.current.github
+    const val UPI_ID = "whoosthis@axl"
     private const val PAYEE = "OpenBlast"
     private const val NOTE = "Support OpenBlast"
     /** Suggested amounts, in rupees. */
@@ -57,11 +57,11 @@ object Support {
         try {
             context.startActivity(Intent.createChooser(view, "Send with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: android.content.ActivityNotFoundException) {
-            com.opentune.data.Pills.error("No UPI app on this phone. You can send it to $UPI_ID from another one.", context)
+            com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("No UPI app on this phone. You can send it to {0} from another one.", UPI_ID), context)
         }
     }
 
-    val DISCORD: String get() = ""
+    val DISCORD: String get() = com.opentune.data.config.RemoteConfig.current.discord
 
     /**
      * The two monthly invitations: a GitHub star after five days of use, and the
@@ -83,12 +83,12 @@ object Support {
         p.edit { putLong("lastDay", day); putInt("days", p.getInt("days", 0) + 1) }
     }
 
-    /** The invitation that's due now, if any; the star first when both are. Discord is disabled for now. */
+    /** The invitation that's due now, if any; the star first when both are. */
     fun due(context: Context, now: Long = System.currentTimeMillis()): Invite? {
         if (!com.opentune.data.config.RemoteConfig.current.communityPrompts) return null
         val p = prefs(context)
         val other = Invite.entries.maxOf { p.getLong(it.askedKey, 0) }
-        return Invite.entries.filter { it != Invite.DISCORD }.firstOrNull { invite ->
+        return Invite.entries.firstOrNull { invite ->
             val asked = p.getLong(invite.askedKey, 0)
             shouldAsk(p.getBoolean(invite.doneKey, false), p.getInt("days", 0), asked, now, invite.daysBefore) &&
                 (other == asked || now - other >= APART_MS)
@@ -114,7 +114,7 @@ fun SupportDialog(onDismiss: () -> Unit) {
     val rupees = text.toDoubleOrNull()?.takeIf { it >= 1 && it <= 100_000 }
     FloatingDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Favorite, null) },
+        icon = { Icon(ImageVector.vectorResource(AppIcons.Favorite), null) },
         title = { Text("Support OpenBlast") },
         text = {
             Column {
@@ -134,15 +134,23 @@ fun SupportDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 Text(
-                    "Goes to ${Support.UPI_ID}",
+                    com.opentune.i18n.Tr.f("Goes to {0}", Support.UPI_ID),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                // Outside India, or without a UPI app: the donation page the dashboard set, if any.
+                com.opentune.data.config.RemoteConfig.state.collectAsState().value
+                com.opentune.data.config.RemoteConfig.current.donate?.let { page ->
+                    androidx.compose.material3.TextButton(
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, page.toUri())) }; onDismiss() },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) { Text("Give another way") }
+                }
             }
         },
         confirmButton = {
             SheetButton(
-                rupees?.let { "Send ₹${if (it % 1.0 == 0.0) it.toLong().toString() else String.format(Locale.ROOT, "%.2f", it)}" } ?: "Send",
+                rupees?.let { com.opentune.i18n.Tr.f("Send ₹{0}", if (it % 1.0 == 0.0) it.toLong().toString() else String.format(Locale.ROOT, "%.2f", it)) } ?: com.opentune.i18n.Tr.t("Send"),
                 enabled = rupees != null,
                 onClick = { rupees?.let { Support.pay(context, it) }; onDismiss() },
             )
@@ -163,7 +171,7 @@ fun InviteCard(invite: Support.Invite, onDismiss: () -> Unit) {
     val discord = invite == Support.Invite.DISCORD
     FloatingDialog(
         onDismissRequest = onDismiss,
-        icon = { if (discord) Icon(com.opentune.ui.settings.discordLogo, null) else Icon(Icons.Rounded.Star, null) },
+        icon = { if (discord) Icon(com.opentune.ui.settings.discordLogo, null) else Icon(ImageVector.vectorResource(AppIcons.Star), null) },
         title = { Text(if (discord) "Come say hi on Discord" else "Made for music. Built together.") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -178,7 +186,7 @@ fun InviteCard(invite: Support.Invite, onDismiss: () -> Unit) {
                         containerColor = com.opentune.ui.settings.DISCORD_BLURPLE, contentColor = androidx.compose.ui.graphics.Color.White,
                     ) else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(),
                 ) {
-                    Icon(if (discord) com.opentune.ui.settings.discordLogo else Icons.Rounded.Star, null, Modifier.size(18.dp))
+                    Icon(if (discord) com.opentune.ui.settings.discordLogo else ImageVector.vectorResource(AppIcons.Star), null, Modifier.size(18.dp))
                     Text(if (discord) "Join the Discord" else "Star on GitHub", Modifier.padding(start = 8.dp))
                 }
                 androidx.compose.material3.TextButton(onClick = { Support.answered(context, invite, never = true); onDismiss() }) {

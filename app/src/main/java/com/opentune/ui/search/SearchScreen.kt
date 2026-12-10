@@ -1,15 +1,10 @@
 package com.opentune.ui.search
 
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import com.opentune.ui.theme.AppShapes
+
+import com.opentune.ui.components.coverMorphCard
+import com.opentune.ui.components.posterGlass
+
 import com.opentune.ui.components.menuClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,24 +43,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.SpaceBar
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.opentune.ui.theme.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -81,6 +65,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.opentune.data.model.BrowseItem
 import com.opentune.data.model.BrowseType
@@ -97,7 +82,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.opentune.data.model.Song
 import com.opentune.data.model.UiState
 import com.opentune.data.model.artworkAt
@@ -106,12 +90,29 @@ import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.ErrorState
 import com.opentune.ui.components.MessageState
 import com.opentune.ui.components.SongListItem
+import com.opentune.ui.components.readyOnPress
 import com.opentune.ui.components.SongRowPlaceholder
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /** Asks the search page to put the cursor in its bar: the search button tapped while it's open. */
 object SearchFocus {
     internal val requests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     fun request() { requests.tryEmit(Unit) }
+}
+
+/** The route the Search button reselects, scrolling the page's list back to its top (issue 98). */
+const val SEARCH_TAB_ROUTE = "search"
+
+/** A list on the Search page, scrolled back to its top when the Search button is tapped again there. */
+@Composable
+private fun rememberSearchListState(): androidx.compose.foundation.lazy.LazyListState {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(state) {
+        com.opentune.ui.TabEvents.reselected.collect { if (it == SEARCH_TAB_ROUTE) state.animateScrollToItem(0) }
+    }
+    return state
 }
 
 @Composable
@@ -140,6 +141,7 @@ fun SearchScreen(
     val suggestions by vm.suggestions.collectAsState()
     val live by vm.live.collectAsState()
     val results by vm.results.collectAsState()
+    val moreResults by vm.more.collectAsState()
     val recent by AppSettings.recentSearches.collectAsState()
     val recentAddon by AppSettings.recentAddonSearches.collectAsState()
     val source by vm.source.collectAsState()
@@ -151,6 +153,17 @@ fun SearchScreen(
     var focused by remember { mutableStateOf(false) }
     // The search button tapped again while here: the cursor goes into the bar, keyboard up.
     val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    // The bar's text as the field keeps it, cursor included. The query lives
+    // in the view model as a plain String, which can't say where the cursor
+    // goes: a change from outside (a suggestion filling the bar, the clear
+    // button) lands here with the cursor put at the end of the new text,
+    // where typing carries on. Typing itself never rewrites it.
+    var fieldValue by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(query, androidx.compose.ui.text.TextRange(query.length))) }
+    androidx.compose.runtime.LaunchedEffect(query) {
+        if (fieldValue.text != query) {
+            fieldValue = androidx.compose.ui.text.input.TextFieldValue(query, androidx.compose.ui.text.TextRange(query.length))
+        }
+    }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     androidx.compose.runtime.LaunchedEffect(Unit) {
         SearchFocus.requests.collect {
@@ -161,15 +174,15 @@ fun SearchScreen(
     // The sources under the bar, focused from it with the remote: the bar is still in use.
     var sourcesFocused by remember { mutableStateOf(false) }
     val searching = explore == null || focused || sourcesFocused || query.isNotEmpty()
-    val tv = com.opentune.ui.tv.LocalIsTv.current
 
-    fun submit(q: String, clearFocus: Boolean = true, recordHistory: Boolean = true) {
-        if (clearFocus) focus.clearFocus()
-        if (source == SearchSource.YOUTUBE) vm.submit(q, recordHistory = recordHistory)
-        else {
-            vm.onQueryChange(q)
-            if (recordHistory) vm.remember(q)
-        }
+    // A pasted link, or an @handle: opened as a shared link would be, not searched for. Search
+    // finds big channels; a small podcast is reached by its channel's link.
+    val link = remember(query) { pastedLink(query) }
+
+    fun submit(q: String) {
+        focus.clearFocus()
+        if (pastedLink(q) != null && com.opentune.ui.Links.open(q.trim())) return
+        if (source == SearchSource.YOUTUBE) vm.submit(q) else { vm.onQueryChange(q); vm.remember(q) }
     }
 
     // An add-on's track plays as the same song from YouTube Music, started on the add-on's stream.
@@ -178,7 +191,7 @@ fun SearchScreen(
         vm.remember(query)
         scope.launch {
             val song = vm.songFor(hit)
-            if (song != null) onPlay(song) else com.opentune.data.Pills.error("Couldn't find \"${hit.track.title}\" to play")
+            if (song != null) onPlay(song) else com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("Couldn't find \"{0}\" to play", hit.track.title))
         }
     }
 
@@ -189,42 +202,24 @@ fun SearchScreen(
     }
     androidx.activity.compose.BackHandler(enabled = explore != null && searching, onBack = leave)
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == android.app.Activity.RESULT_OK) {
-            val matches = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-            val spoken = matches?.firstOrNull()?.trim()
-            if (!spoken.isNullOrEmpty()) {
-                vm.onQueryChange(spoken)
-                submit(spoken)
-            }
-        }
-    }
-
-    val launchVoiceSearch = {
-        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak a song, artist, or album...")
-        }
-        try {
-            voiceLauncher.launch(intent)
-        } catch (_: Throwable) {
-            com.opentune.data.Pills.error("Voice search not available on this device", context)
-        }
-    }
-
+    // The Poster layout: a heavy title over the bar, and the bar in clear glass.
+    val poster = com.opentune.ui.components.posterLayout()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+        if (poster && !searching) Text(
+            "Search",
+            style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black, letterSpacing = (-0.5).sp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+        )
         TextField(
-            value = query,
-            onValueChange = vm::onQueryChange,
+            value = fieldValue,
+            onValueChange = { fieldValue = it; vm.onQueryChange(it.text) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                .then(if (poster) Modifier.posterGlass(CircleShape) else Modifier)
                 .focusRequester(field)
                 .onFocusChanged { focused = it.isFocused }
                 // A remote's arrows: up and down leave the bar (to the sources and results), and
                 // left and right do once there's nothing typed. A text field otherwise keeps them all.
-                .then(if (!tv) Modifier else Modifier.onPreviewKeyEvent { e ->
+                .then(if (!com.opentune.ui.tv.LocalIsTv.current) Modifier else Modifier.onPreviewKeyEvent { e ->
                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val direction = when (e.key) {
                         androidx.compose.ui.input.key.Key.DirectionDown -> androidx.compose.ui.focus.FocusDirection.Down
@@ -244,24 +239,17 @@ fun SearchScreen(
                     onSearch = { field.requestFocus(); keyboard?.show() })
             },
             trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (tv) {
-                        IconButton(onClick = launchVoiceSearch) {
-                            Icon(Icons.Rounded.Mic, "Voice search")
-                        }
-                    }
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { vm.onQueryChange("") }) { Icon(Icons.Filled.Close, "Clear") }
-                    } else if (onRecognize != null) {
-                        IconButton(onClick = onRecognize) { Icon(Icons.Filled.GraphicEq, "Name a song playing nearby") }
-                    }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { vm.onQueryChange("") }) { Icon(ImageVector.vectorResource(AppIcons.Close), "Clear") }
+                } else if (onRecognize != null) {
+                    IconButton(onClick = onRecognize) { Icon(ImageVector.vectorResource(AppIcons.GraphicEq), "Name a song playing nearby") }
                 }
             },
             colors = TextFieldDefaults.colors(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedContainerColor = if (poster) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = if (poster) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit(query) }),
@@ -269,7 +257,7 @@ fun SearchScreen(
         // Where to look, while the bar is in use.
         // They stay while focused themselves: moving down to them takes the focus off the bar.
         androidx.compose.animation.AnimatedVisibility(
-            focused || sourcesFocused || tv,
+            focused || sourcesFocused,
             enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 1f, stiffness = 600f)),
             exit = androidx.compose.animation.fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(spring(dampingRatio = 1f, stiffness = 600f)),
         ) {
@@ -277,85 +265,11 @@ fun SearchScreen(
                 .onFocusChanged { sourcesFocused = it.hasFocus })
         }
 
+        link?.let { target ->
+            OpenLinkRow(target, query.trim(), onOpen = { submit(query) }, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+        }
         when {
-            !searching -> explore.invoke()
-            tv -> Row(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                TvKeyboardPanel(
-                    onKey = { key ->
-                        val next = query + key
-                        vm.onQueryChange(next)
-                        if (next.length >= 2) submit(next, clearFocus = false, recordHistory = false)
-                    },
-                    onSpace = {
-                        val next = "$query "
-                        vm.onQueryChange(next)
-                        if (next.trim().length >= 2) submit(next.trim(), clearFocus = false, recordHistory = false)
-                    },
-                    onDelete = {
-                        if (query.isNotEmpty()) {
-                            val next = query.dropLast(1)
-                            vm.onQueryChange(next)
-                            if (next.trim().length >= 2) submit(next.trim(), clearFocus = false, recordHistory = false)
-                        }
-                    },
-                    onClear = { vm.onQueryChange("") },
-                    onSubmit = { if (query.isNotBlank()) submit(query, clearFocus = true, recordHistory = true) },
-                    onVoiceSearch = launchVoiceSearch,
-                    modifier = Modifier.width(340.dp).fillMaxHeight()
-                )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .focusGroup()
-                ) {
-                    when {
-                        source == SearchSource.LIBRARY -> LibraryResults(
-                            query, library, libraryLists, contentPadding,
-                            currentVideoId, isPlaying,
-                            { focus.clearFocus(); onPlay(it) }, onPlayNext, onAddToQueue,
-                            { focus.clearFocus(); onOpenList(it) }
-                        )
-                        source == SearchSource.ADDONS -> AddonResults(
-                            query, addons, recentAddon, contentPadding,
-                            onPick = { vm.onQueryChange(it) },
-                            onPlay = playHit,
-                        )
-                        submitted == null || submitted != query.trim() -> Typing(
-                            query = query,
-                            suggestions = suggestions,
-                            recent = recent,
-                            contentPadding = contentPadding,
-                            onPick = ::submit,
-                            onFill = vm::onQueryChange,
-                            live = live,
-                            currentVideoId = currentVideoId,
-                            isPlaying = isPlaying,
-                            onPlay = { focus.clearFocus(); onPlay(it) },
-                            onPlayNext = onPlayNext,
-                            onAddToQueue = onAddToQueue,
-                            onBrowse = { focus.clearFocus(); onBrowse(it) },
-                        )
-                        else -> Column {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(SearchFilter.entries) { f ->
-                                    FilterChip(selected = f == filter, onClick = { vm.setFilter(f) }, label = { Text(f.label) })
-                                }
-                            }
-                            Results(results, contentPadding, currentVideoId, isPlaying, onPlay, onPlayNext, onAddToQueue, onBrowse, vm::retry)
-                        }
-                    }
-                }
-            }
+            !searching -> explore?.invoke()
             source == SearchSource.LIBRARY -> LibraryResults(query, library, libraryLists, contentPadding, currentVideoId, isPlaying, { focus.clearFocus(); onPlay(it) }, onPlayNext, onAddToQueue, { focus.clearFocus(); onOpenList(it) })
             source == SearchSource.ADDONS -> AddonResults(
                 query, addons, recentAddon, contentPadding,
@@ -386,20 +300,65 @@ fun SearchScreen(
                         FilterChip(selected = f == filter, onClick = { vm.setFilter(f) }, label = { Text(f.label) })
                     }
                 }
-                Results(results, contentPadding, currentVideoId, isPlaying, onPlay, onPlayNext, onAddToQueue, onBrowse, vm::retry)
+                Results(results, contentPadding, currentVideoId, isPlaying, onPlay, onPlayNext, onAddToQueue, onBrowse, vm::retry,
+                    more = moreResults, onLoadMore = vm::loadMore)
             }
         }
     }
 }
 
 /** Both states occupy the same slot; focus changes only the glyph, never the field's layout. */
+/** What the search text links to when it's a link (or an @handle) the app can open, else null. */
+internal fun pastedLink(query: String): com.opentune.ui.LinkTarget? {
+    val q = query.trim()
+    // Only a link or a handle: a room code or a word in plain text is a search.
+    if (!q.contains("://") && !(q.startsWith("@") && com.opentune.data.ChannelLink.isChannel(q))) return null
+    return com.opentune.ui.Links.targetOf(q)
+}
+
+/** A row above the results offering to open the pasted link, named for where it leads. */
+@Composable
+private fun OpenLinkRow(target: com.opentune.ui.LinkTarget, text: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val channel = com.opentune.data.ChannelLink.channelUrl(text)
+    val (title, detail) = when {
+        channel != null -> "Open this channel" to channel.substringAfterLast('/')
+        target is com.opentune.ui.LinkTarget.Song -> "Play this song" to "From the link"
+        target is com.opentune.ui.LinkTarget.Resolve || target is com.opentune.ui.LinkTarget.Browse -> "Open this page" to "A playlist, podcast, album or channel"
+        target is com.opentune.ui.LinkTarget.Elsewhere -> "Find this song" to "From another music service"
+        target is com.opentune.ui.LinkTarget.SpotifyImport -> "Bring this over from Spotify" to "Opens the import"
+        target is com.opentune.ui.LinkTarget.Together -> "Join this room" to "Listen together"
+        else -> "Open this link" to text
+    }
+    androidx.compose.material3.Surface(
+        onClick = onOpen,
+        shape = AppShapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(ImageVector.vectorResource(AppIcons.Link), null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f), maxLines = 1)
+            }
+            Icon(ImageVector.vectorResource(AppIcons.ChevronRight), null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
 @Composable
 internal fun SearchLeadingIcon(back: Boolean, onBack: () -> Unit, onSearch: () -> Unit) {
-    IconButton(onClick = if (back) onBack else onSearch, modifier = Modifier.size(48.dp)) {
+    val tv = com.opentune.ui.tv.LocalIsTv.current
+    val leadIcon: @Composable () -> Unit = {
         androidx.compose.animation.Crossfade(back, modifier = Modifier.size(24.dp), animationSpec = tween(160), label = "searchLead") { showBack ->
-            Icon(if (showBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Search,
+            Icon(if (showBack) ImageVector.vectorResource(AppIcons.ArrowBack) else ImageVector.vectorResource(AppIcons.Search),
                 if (showBack) "Back to Explore" else "Search", modifier = Modifier.fillMaxSize())
         }
+    }
+    if (tv && !back) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { leadIcon() }
+    } else {
+        IconButton(onClick = if (back) onBack else onSearch, modifier = Modifier.size(48.dp)) { leadIcon() }
     }
 }
 
@@ -419,12 +378,12 @@ private fun Typing(
     onAddToQueue: (Song) -> Unit = {},
     onBrowse: (BrowseItem) -> Unit = {},
 ) {
-    LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(state = rememberSearchListState(), contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         if (query.isBlank()) {
             if (recent.isEmpty()) {
                 item {
                     MessageState(
-                        Icons.Filled.Search,
+                        ImageVector.vectorResource(AppIcons.Search),
                         "Find something to play",
                         message = "Search for a song, artist, album or playlist.",
                         modifier = Modifier.padding(top = 48.dp),
@@ -438,8 +397,8 @@ private fun Typing(
                     }
                 }
                 items(recent) { q ->
-                    QueryRow(q, Icons.Filled.History, onClick = { onPick(q) }) {
-                        IconButton(onClick = { AppSettings.removeRecentSearch(q) }) { Icon(Icons.Filled.Close, "Remove") }
+                    QueryRow(q, ImageVector.vectorResource(AppIcons.History), onClick = { onPick(q) }) {
+                        IconButton(onClick = { AppSettings.removeRecentSearch(q) }) { Icon(ImageVector.vectorResource(AppIcons.Close), "Remove") }
                     }
                 }
             }
@@ -447,9 +406,9 @@ private fun Typing(
             // A few ways to finish the words, then what they already find.
             val shownSuggestions = if (live.isEmpty()) suggestions else suggestions.take(LIVE_SUGGESTIONS)
             items(shownSuggestions, key = { "s:$it" }) { s ->
-                QueryRow(s, Icons.Filled.Search, onClick = { onPick(s) }) {
+                QueryRow(s, ImageVector.vectorResource(AppIcons.Search), onClick = { onPick(s) }) {
                     IconButton(onClick = { onFill(s) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, "Use this", modifier = Modifier.size(20.dp))
+                        Icon(ImageVector.vectorResource(AppIcons.NorthWest), "Use this", modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -519,6 +478,8 @@ private fun Results(
     onAddToQueue: (Song) -> Unit,
     onBrowse: (BrowseItem) -> Unit,
     onRetry: () -> Unit,
+    more: MoreResults = MoreResults.NONE,
+    onLoadMore: () -> Unit = {},
 ) {
     when (state) {
         is UiState.Loading -> Column(Modifier.padding(top = 8.dp)) { repeat(8) { SongRowPlaceholder() } }
@@ -526,12 +487,16 @@ private fun Results(
             ErrorState(state.message, onRetry)
         }
         is UiState.Success -> if (state.data.isEmpty()) {
-            MessageState(Icons.Filled.SearchOff, "No results", Modifier.padding(top = 48.dp), message = "Try different words or another filter.")
+            MessageState(ImageVector.vectorResource(AppIcons.SearchOff), "No results", Modifier.padding(top = 48.dp), message = "Try different words or another filter.")
         } else {
             // The mixed page comes back as one list; show it in sections the way
             // YouTube Music does: songs, then artists, albums, playlists.
             val sections = remember(state.data) { state.data.groupBy(::sectionOf).toList() }
-            LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
+            val topSongs = remember(state.data) {
+                state.data.mapNotNull { r -> when (r) { is SearchResult.TopTrack -> r.song; is SearchResult.Track -> r.song; else -> null } }.take(3)
+            }
+            com.opentune.ui.components.PreloadCandidates("search", topSongs, immediate = true)
+            LazyColumn(state = rememberSearchListState(), contentPadding = contentPadding, modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
                 sections.forEach { (title, rows) ->
                     if (sections.size > 1) {
                         item(key = "h:$title") {
@@ -567,6 +532,20 @@ private fun Results(
                         }
                     }
                 }
+                // The next page, asked for as the end of the list comes into view.
+                when (more) {
+                    MoreResults.MORE -> item(key = "more") {
+                        androidx.compose.runtime.LaunchedEffect(state.data.size) { onLoadMore() }
+                        SongRowPlaceholder()
+                    }
+                    MoreResults.LOADING -> item(key = "more") { SongRowPlaceholder() }
+                    MoreResults.FAILED -> item(key = "more-failed") {
+                        TextButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text("Couldn't load more results. Retry")
+                        }
+                    }
+                    MoreResults.NONE -> Unit
+                }
             }
         }
     }
@@ -585,22 +564,11 @@ private fun sectionOf(r: SearchResult): String = when (r) {
 
 @Composable
 private fun TopResult(song: Song, onPlay: () -> Unit, isCurrent: Boolean = false) {
-    val tv = com.opentune.ui.tv.LocalIsTv.current
-    val shape = MaterialTheme.shapes.large
-    var isFocused by remember { mutableStateOf(false) }
     Surface(
         onClick = onPlay,
-        shape = shape,
-        color = if (tv && isFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .then(
-                if (tv) Modifier
-                    .onFocusChanged { isFocused = it.isFocused }
-                    .indication(remember { MutableInteractionSource() }, com.opentune.ui.components.FocusRing(shape))
-                else Modifier
-            ),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).readyOnPress(song),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(song.thumbnailUrl.artworkAt(CARD_ART_PX), Modifier.size(84.dp), MaterialTheme.shapes.medium)
@@ -616,7 +584,7 @@ private fun TopResult(song: Song, onPlay: () -> Unit, isCurrent: Boolean = false
                 )
                 com.opentune.ui.components.SubtitleLine(song.artist, explicit = song.isExplicit == true, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            FilledIconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.PlayArrow, "Play") }
+            FilledIconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) { Icon(ImageVector.vectorResource(AppIcons.PlayArrow), "Play") }
         }
     }
 }
@@ -633,6 +601,8 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit) {
     var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     val at = anchor.rect
     val round = item.type == BrowseType.ARTIST
+    // An album's or playlist's page grows out of its cover (see CoverMorph).
+    val morph = com.opentune.ui.components.rememberCoverMorph(list?.let { item.browseId }, MaterialTheme.shapes.small)
     if (menuOpen && list != null && at != null) {
         com.opentune.ui.components.CollectionContextMenu(list, at, onDismiss = { menuOpen = false }) {
             Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -648,13 +618,13 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .then(if (list != null) Modifier.menuAnchor(anchor, view) else Modifier)
-            .then(Modifier.menuClickable(onClick = onClick, onLongClick = list?.let { { haptics.press(); menuOpen = true } }))
+            .then(Modifier.menuClickable(onClick = { morph?.tap(); onClick() }, onLongClick = list?.let { { haptics.press(); menuOpen = true } }))
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(
             item.thumbnailUrl.artworkAt(ROW_ART_PX),
-            Modifier.size(52.dp),
+            Modifier.size(52.dp).coverMorphCard(morph),
             shape = if (round) CircleShape else MaterialTheme.shapes.small,
         )
         Spacer(Modifier.width(14.dp))
@@ -687,19 +657,19 @@ private const val LIVE_SUGGESTIONS = 3
 internal fun SourceBar(selected: SearchSource, onSelect: (SearchSource) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh).padding(4.dp),
+        modifier.fillMaxWidth().height(48.dp).clip(AppShapes.medium).background(colors.surfaceContainerHigh).padding(4.dp),
     ) {
         val segment = maxWidth / SearchSource.entries.size
         val at by androidx.compose.animation.core.animateDpAsState(segment * selected.ordinal, spring(dampingRatio = 0.85f, stiffness = 500f), label = "sourcePill")
         // Moved in the layout step: read here, it redrew the whole bar every frame of the slide.
-        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.roundToPx(), 0) }.width(segment).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(colors.onSurface))
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.roundToPx(), 0) }.width(segment).fillMaxHeight().clip(AppShapes.small).background(colors.onSurface))
         Row(Modifier.fillMaxSize()) {
             SearchSource.entries.forEach { s ->
                 val on = s == selected
                 val text by androidx.compose.animation.animateColorAsState(if (on) colors.surface else colors.onSurfaceVariant, label = "sourceText")
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
-                        // Not focusable, so tapping a tab leaves the keyboard and the bar as they are.
+                    Modifier.weight(1f).fillMaxHeight().clip(AppShapes.small)
+                        // Not focusable on touch, so tapping a tab leaves the keyboard and the bar as they are.
                         .then(if (com.opentune.ui.tv.LocalIsTv.current) Modifier.clickable { onSelect(s) }
                             else Modifier.pointerInput(s) { detectTapGestures { onSelect(s) } })
                         .semantics { role = Role.Tab; this.selected = on; contentDescription = s.label },
@@ -741,7 +711,7 @@ private fun LibraryResults(
     onAddToQueue: (Song) -> Unit,
     onOpenList: (LibraryList) -> Unit,
 ) {
-    LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(state = rememberSearchListState(), contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         if (query.isNotBlank() && found != null && lists.isNotEmpty()) {
             item(key = "lib:lists") { LibraryHeading("Playlists") }
             items(lists, key = { "lib:${it.key}" }) { list -> LibraryListRow(list) { onOpenList(list) } }
@@ -749,7 +719,7 @@ private fun LibraryResults(
         }
         when {
             query.isBlank() || found == null -> item { SourceHint("Search your playlists, liked songs, downloads and the songs in your Local Music folder.") }
-            found.isEmpty() && lists.isEmpty() -> item { SourceHint("Nothing in your library matches \"${query.trim()}\".") }
+            found.isEmpty() && lists.isEmpty() -> item { SourceHint(com.opentune.i18n.Tr.f("Nothing in your library matches \"{0}\".", query.trim())) }
             else -> items(found, key = { "lib:${it.videoId}" }) { song ->
                 SongListItem(
                     song = song,
@@ -776,7 +746,7 @@ private fun LibraryListRow(list: LibraryList, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (list.coverUrl != null || list.songCovers.isEmpty()) {
-            com.opentune.ui.components.Artwork(list.coverUrl, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+            com.opentune.ui.components.Artwork(list.coverUrl, Modifier.size(56.dp), AppShapes.small)
         } else {
             com.opentune.ui.components.PlaylistCover(list.title, list.songCovers, Modifier.size(56.dp))
         }
@@ -797,7 +767,7 @@ private fun AddonResults(
     onPick: (String) -> Unit,
     onPlay: (AddonHit) -> Unit,
 ) {
-    LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(state = rememberSearchListState(), contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         if (query.isBlank() || found == null) {
             if (recent.isEmpty()) {
                 item { SourceHint("Search every enabled add-on at once. The song you pick starts on that add-on's stream.") }
@@ -809,8 +779,8 @@ private fun AddonResults(
                     }
                 }
                 items(recent, key = { "ar:$it" }) { q ->
-                    QueryRow(q, Icons.Filled.History, onClick = { onPick(q) }) {
-                        IconButton(onClick = { AppSettings.removeRecentAddonSearch(q) }) { Icon(Icons.Filled.Close, "Remove") }
+                    QueryRow(q, ImageVector.vectorResource(AppIcons.History), onClick = { onPick(q) }) {
+                        IconButton(onClick = { AppSettings.removeRecentAddonSearch(q) }) { Icon(ImageVector.vectorResource(AppIcons.Close), "Remove") }
                     }
                 }
             }
@@ -819,14 +789,14 @@ private fun AddonResults(
         when (found) {
             is com.opentune.data.model.UiState.Loading -> items(6, key = { "ap$it" }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.opentune.ui.components.Placeholder(Modifier.size(56.dp), RoundedCornerShape(10.dp))
+                    com.opentune.ui.components.Placeholder(Modifier.size(56.dp), AppShapes.small)
                     Spacer(Modifier.width(14.dp))
-                    com.opentune.ui.components.Placeholder(Modifier.weight(1f).height(18.dp), RoundedCornerShape(6.dp))
+                    com.opentune.ui.components.Placeholder(Modifier.weight(1f).height(18.dp), AppShapes.extraSmall)
                 }
             }
             is com.opentune.data.model.UiState.Error -> item { SourceHint(found.message) }
             is com.opentune.data.model.UiState.Success ->
-                if (found.data.isEmpty()) item { SourceHint("None of your add-ons has \"${query.trim()}\".") }
+                if (found.data.isEmpty()) item { SourceHint(com.opentune.i18n.Tr.f("None of your add-ons has \"{0}\".", query.trim())) }
                 else items(found.data, key = { "ah:${it.addon.key}:${it.track.id}" }) { hit -> AddonRow(hit, onClick = { onPlay(hit) }) }
         }
     }
@@ -842,11 +812,11 @@ internal fun AddonRow(hit: AddonHit, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.opentune.ui.components.Artwork(t.artwork, Modifier.size(56.dp), RoundedCornerShape(10.dp))
+        com.opentune.ui.components.Artwork(t.artwork, Modifier.size(56.dp), AppShapes.small)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.GraphicEq, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                Icon(ImageVector.vectorResource(AppIcons.GraphicEq), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
                 Text(
                     listOf(quality, t.artist.ifBlank { hit.manifest.name }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -860,185 +830,6 @@ internal fun AddonRow(hit: AddonHit, onClick: () -> Unit) {
         if (t.durationMs > 0) {
             val secs = t.durationMs / 1000
             Text("%d:%02d".format(secs / 60, secs % 60), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
-        }
-    }
-}
-
-@Composable
-private fun TvKeyboardPanel(
-    onKey: (String) -> Unit,
-    onSpace: () -> Unit,
-    onDelete: () -> Unit,
-    onClear: () -> Unit,
-    onSubmit: () -> Unit,
-    onVoiceSearch: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val keyboardRows = remember {
-        listOf(
-            listOf("A", "B", "C", "D", "E", "F"),
-            listOf("G", "H", "I", "J", "K", "L"),
-            listOf("M", "N", "O", "P", "Q", "R"),
-            listOf("S", "T", "U", "V", "W", "X"),
-            listOf("Y", "Z", "1", "2", "3", "4"),
-            listOf("5", "6", "7", "8", "9", "0"),
-        )
-    }
-
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // Voice Search Button
-        val micShape = RoundedCornerShape(10.dp)
-        val micInteraction = remember { MutableInteractionSource() }
-        var micFocused by remember { mutableStateOf(false) }
-        Button(
-            onClick = onVoiceSearch,
-            shape = micShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (micFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = if (micFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-            interactionSource = micInteraction,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .onFocusChanged { micFocused = it.isFocused }
-                .indication(micInteraction, com.opentune.ui.components.FocusRing(micShape))
-        ) {
-            Icon(Icons.Rounded.Mic, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Voice Search", style = MaterialTheme.typography.labelLarge)
-        }
-
-        // Alphanumeric Keyboard Grid
-        keyboardRows.forEach { rowKeys ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                rowKeys.forEach { key ->
-                    val keyShape = RoundedCornerShape(8.dp)
-                    val keyInteraction = remember { MutableInteractionSource() }
-                    var keyFocused by remember { mutableStateOf(false) }
-                    Surface(
-                        onClick = { onKey(key) },
-                        shape = keyShape,
-                        color = if (keyFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .onFocusChanged { keyFocused = it.isFocused }
-                            .indication(keyInteraction, com.opentune.ui.components.FocusRing(keyShape)),
-                        interactionSource = keyInteraction
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                key,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (keyFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Action Keys: Space, Delete, Clear, Search
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // Space key
-            val spaceShape = RoundedCornerShape(8.dp)
-            val spaceInteraction = remember { MutableInteractionSource() }
-            var spaceFocused by remember { mutableStateOf(false) }
-            Surface(
-                onClick = onSpace,
-                shape = spaceShape,
-                color = if (spaceFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier
-                    .weight(1.6f)
-                    .height(40.dp)
-                    .onFocusChanged { spaceFocused = it.isFocused }
-                    .indication(spaceInteraction, com.opentune.ui.components.FocusRing(spaceShape)),
-                interactionSource = spaceInteraction
-            ) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.SpaceBar, contentDescription = "Space", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Space", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // Delete key
-            val delShape = RoundedCornerShape(8.dp)
-            val delInteraction = remember { MutableInteractionSource() }
-            var delFocused by remember { mutableStateOf(false) }
-            Surface(
-                onClick = onDelete,
-                shape = delShape,
-                color = if (delFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier
-                    .weight(1.4f)
-                    .height(40.dp)
-                    .onFocusChanged { delFocused = it.isFocused }
-                    .indication(delInteraction, com.opentune.ui.components.FocusRing(delShape)),
-                interactionSource = delInteraction
-            ) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Del", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // Clear key
-            val clearShape = RoundedCornerShape(8.dp)
-            val clearInteraction = remember { MutableInteractionSource() }
-            var clearFocused by remember { mutableStateOf(false) }
-            Surface(
-                onClick = onClear,
-                shape = clearShape,
-                color = if (clearFocused) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier
-                    .weight(0.9f)
-                    .height(40.dp)
-                    .onFocusChanged { clearFocused = it.isFocused }
-                    .indication(clearInteraction, com.opentune.ui.components.FocusRing(clearShape)),
-                interactionSource = clearInteraction
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-                }
-            }
-
-            // Search commit key
-            val submitShape = RoundedCornerShape(8.dp)
-            val submitInteraction = remember { MutableInteractionSource() }
-            var submitFocused by remember { mutableStateOf(false) }
-            Surface(
-                onClick = onSubmit,
-                shape = submitShape,
-                color = if (submitFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .weight(1.1f)
-                    .height(40.dp)
-                    .onFocusChanged { submitFocused = it.isFocused }
-                    .indication(submitInteraction, com.opentune.ui.components.FocusRing(submitShape)),
-                interactionSource = submitInteraction
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = if (submitFocused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
         }
     }
 }

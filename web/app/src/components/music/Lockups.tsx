@@ -5,10 +5,10 @@ import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { artistHref, hrefFor } from './links';
 import { playTrack } from './play';
-import { cleanVideoId } from '@/data/music/mappers';
+import { TrackMenu, useTrackContextMenu } from './TrackMenu';
+import { useArtistContextMenu, useCollectionContextMenu } from './CollectionMenu';
 
-const isPlayable = (item: MusicItem) =>
-  item.kind === 'song' || item.kind === 'video' || !!cleanVideoId(item.id);
+const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
 
 /* Lockups (report §2). */
 const lockup = 'flex min-w-0 flex-col';
@@ -29,7 +29,7 @@ function Byline({ item }: { item: MusicItem }) {
           <span key={`${artist.name}-${i}`}>
             {i > 0 && ', '}
             {href ? (
-              <PrefetchLink to={href} className="hover:underline">
+              <PrefetchLink to={href} className="ot-link">
                 {artist.name}
               </PrefetchLink>
             ) : (
@@ -79,74 +79,88 @@ function LockupArtwork({ item, width, aspect }: { item: MusicItem; width: number
 }
 
 /** Square lockup (report §2): artwork, hover scrim with play platter, title and subtitle. */
+/** The ⋯ button beside a playable card's title: on hover and focus, always on touch screens. */
+const cardMenu =
+  'ms-auto grid size-6 flex-none place-items-center rounded-full text-secondary opacity-0 transition-opacity hover:bg-quinary hover:text-primary focus-visible:opacity-100 group-hover/card:opacity-100 data-open:opacity-100 [@media(hover:none)]:opacity-100';
+
 export function SquareLockup({ item, width = 220 }: { item: MusicItem; width?: number }) {
   const href = hrefFor(item);
+  const playable = isPlayable(item);
+  const context = useTrackContextMenu(playable ? item : null);
+  // Albums and playlists have their own right-click menu: play, shuffle, queue, open, copy link.
+  const collection = useCollectionContextMenu(playable ? null : item);
   return (
-    <div className={lockup}>
+    <div className={`${lockup} group/card`} onContextMenu={playable ? context.onContextMenu : collection.onContextMenu}>
       <LockupArtwork item={item} width={width} aspect={1} />
       <div className={caption}>
         <div className={title}>
           {href ? (
-            <PrefetchLink to={href} className="hover:underline">
+            <PrefetchLink to={href} className="ot-link">
               {item.title}
             </PrefetchLink>
           ) : (
-            <button
-              className="min-w-0 truncate text-left hover:underline cursor-pointer"
-              onClick={() => playTrack(item)}
-              aria-label={`Play ${item.title}`}
-            >
-              {item.title}
-            </button>
+            <span>{item.title}</span>
           )}
           {item.explicit && <ExplicitBadge />}
+          {playable && <TrackMenu track={item} className={cardMenu} />}
         </div>
         <div className={subtitle}>
           <Byline item={item} />
         </div>
       </div>
+      {context.menu}
+      {collection.menu}
     </div>
   );
 }
 
 /** 16:9 video lockup (report §2, type C). */
 export function VideoLockup({ item, width = 300 }: { item: MusicItem; width?: number }) {
+  const context = useTrackContextMenu(item);
   return (
-    <div className={lockup}>
+    <div className={`${lockup} group/card`} onContextMenu={context.onContextMenu}>
       <LockupArtwork item={item} width={width} aspect={16 / 9} />
       <div className={caption}>
         <div className={title}>
-          <button
-            className="min-w-0 truncate text-left hover:underline cursor-pointer"
-            onClick={() => playTrack(item)}
-            aria-label={`Play ${item.title}`}
-          >
-            {item.title}
-          </button>
+          <span>{item.title}</span>
           {item.explicit && <ExplicitBadge />}
+          <TrackMenu track={item} className={cardMenu} />
         </div>
         <div className={subtitle}>{item.subtitle}</div>
       </div>
+      {context.menu}
     </div>
   );
 }
 
 /** Circular artist lockup (report §2, type H). */
 export function CircleLockup({ item, width = 160 }: { item: MusicItem; width?: number }) {
+  const context = useArtistContextMenu(item);
   return (
-    <PrefetchLink to={hrefFor(item) ?? '#'} className="ot-circle-lockup group/circle flex min-w-0 flex-col items-center gap-2.5">
-      <Artwork src={item.thumbnail} displayWidth={width} radius="50%" />
-      <span className="max-w-full truncate text-center type-body group-hover/circle:underline">{item.title}</span>
-    </PrefetchLink>
+    <>
+      <PrefetchLink
+        to={hrefFor(item) ?? '#'}
+        className="ot-circle-lockup group/circle flex min-w-0 flex-col items-center gap-2.5"
+        onContextMenu={context.onContextMenu}
+      >
+        <Artwork src={item.thumbnail} displayWidth={width} radius="50%" />
+        <span className="ot-circle-name max-w-full truncate text-center type-body">{item.title}</span>
+      </PrefetchLink>
+      {context.menu}
+    </>
   );
 }
 
 /** A song row inside a shelf (report §2, track lockup): 40px art, title, byline. */
 export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => void }) {
   const play = onPlay ?? (() => playTrack(item));
+  const context = useTrackContextMenu(item);
   return (
-    // 52px art column (40 + 12 gap), content; 55px tall.
-    <div className="ot-track-lockup group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)] items-center gap-x-3 py-[7.5px] pr-3.5 pl-0">
+    // 52px art column (40 + 12 gap), content, the ⋯ button; 55px tall.
+    <div
+      className="ot-track-lockup group/track grid h-[55px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-[7.5px] pr-2 pl-0"
+      onContextMenu={context.onContextMenu}
+    >
       <button className="group/art relative w-10 rounded-artwork-sm" aria-label={`Play ${item.title}`} onClick={play}>
         <Artwork src={item.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
         <span
@@ -167,6 +181,11 @@ export function TrackLockup({ item, onPlay }: { item: MusicItem; onPlay?: () => 
           <Byline item={item} />
         </div>
       </div>
+      <TrackMenu
+        track={item}
+        className="grid size-7 place-items-center rounded-full text-key opacity-0 transition-opacity hover:bg-quinary focus-visible:opacity-100 group-hover/track:opacity-100 data-open:opacity-100 [@media(hover:none)]:opacity-100"
+      />
+      {context.menu}
     </div>
   );
 }

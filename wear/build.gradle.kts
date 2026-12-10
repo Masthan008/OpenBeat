@@ -14,10 +14,19 @@ val appVersionName = Regex("""versionName = "([^"]+)"""").find(appBuild)!!.group
 val appVersionCode = Regex("""versionCode = (\d+)""").find(appBuild)!!.groupValues[1].toInt()
 
 android {
+    lint {
+        // AGP 8.10's lint can't follow the class hierarchy of classes Kotlin 2.4 compiles, so it
+        // reports every Activity and Service in the manifests as not extending one. Off until the
+        // Android Gradle plugin is moved up; the compiler checks the same thing.
+        disable += "Instantiatable"
+    }
+    // The code's package; the app's id below is the phone's.
     namespace = "com.opentune.wear"
     compileSdk = 37
 
     defaultConfig {
+        // The phone app's id, as Wear OS's data layer needs: it only links a phone and a watch app
+        // that share their package name and signing key (both are signed with the same key).
         applicationId = "com.openblast.wear"
         // Wear OS 3 and later.
         minSdk = 30
@@ -92,6 +101,15 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
+    // The pairing code on the watch.
+    implementation("com.google.zxing:core:3.5.4")
+    // The tile, the complication and the ongoing-activity icon on the watch face.
+    implementation("androidx.wear.tiles:tiles:1.4.1")
+    implementation("androidx.wear.protolayout:protolayout:1.2.1")
+    implementation("androidx.wear.protolayout:protolayout-material:1.2.1")
+    implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.2.1")
+    implementation("androidx.wear:wear-ongoing:1.0.0")
+    implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")

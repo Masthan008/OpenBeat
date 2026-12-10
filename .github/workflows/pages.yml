@@ -10,11 +10,12 @@ on:
   # buttons name the new build without the page being edited. A release made by the Release workflow's own token doesn't
   # send a release event, hence workflow_run as well.
   workflow_run:
-    workflows: ["Release", "iOS", "Desktop release"]
+    workflows: ["Release", "iOS", "Desktop release", "Electron desktop"]
     types: [completed]
   release:
     types: [published]
   workflow_dispatch:
+  # Also honor Electron desktop builds when tagging releases.
 
 permissions:
   contents: read
@@ -54,6 +55,8 @@ jobs:
           # OpenBlast's own Discord application (a repository variable); see web/extension/lib/discord.ts.
           DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID || secrets.DISCORD_APP_ID }}
           OPENTUNE_WEB_BASE: /OpenBeat/player/
+          # The desktop app's Electron binary isn't needed for the site.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @opentune/extension icons

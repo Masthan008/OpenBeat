@@ -21,7 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 @Composable
 fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit) {
     val records by History.records.collectAsState()
-    val ordered = remember(records) { records.sortedByDescending { it.playedAt } }
+    val ordered = remember(records) { records.sortedByDescending { it.playedAt }.distinctBy { it.videoId } }
     var query by rememberSaveable { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(HistoryRange.ALL) }
     val now = remember(records) { System.currentTimeMillis() }
@@ -50,14 +50,14 @@ fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, 
         if (visible.isEmpty()) item {
             Text(if (ordered.isEmpty()) "Your listening history will appear here." else "No listening history matches this search.", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
         }
-        itemsIndexed(visible, key = { i, record -> "$i:${record.playedAt}:${record.videoId}" }) { i, record ->
+        itemsIndexed(visible, key = { _, record -> record.videoId }) { i, record ->
             val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
             val day = date.format(java.util.Date(record.playedAt))
             if (i == 0 || day != date.format(java.util.Date(visible[i - 1].playedAt))) {
                 Text(day, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
             }
             val song = songs[i]
-            SongListItem(song, onClick = { actions.playAll(songs, i, false, "Listening history") }, modifier = Modifier.animateItem(),
+            SongListItem(song, onClick = { actions.playSong(song, "Listening history") }, modifier = Modifier.animateItem(),
                 isCurrent = song.videoId == actions.currentVideoId, isPlaying = actions.isPlaying,
                 onPlayNext = { actions.playNext(song) }, onAddToQueue = { actions.addToQueue(song) })
         }

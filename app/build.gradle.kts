@@ -6,6 +6,9 @@ plugins {
 }
 
 android {
+    lint {
+        disable += "Instantiatable"
+    }
     namespace = "com.opentune"
     // InnerTubeX's AAR is compiled against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37
@@ -14,8 +17,8 @@ android {
         applicationId = providers.gradleProperty("appId").getOrElse("com.openblast")
         minSdk = 26
         targetSdk = 36
-        versionCode = 59
-        versionName = "2.0.2.5"
+        versionCode = 60
+        versionName = "2.0.2.6"
         // This version's store changelog, shown as What's new when a release
         // goes out before the app's own notes for it are written.
         val changelog = rootProject.file("fastlane/metadata/android/en-US/changelogs/$versionCode.txt")
@@ -86,6 +89,9 @@ android {
         buildConfig = true
     }
     // The recorded service answers the tests read live with the code they came from, in :core.
+    // Telegram native TDLib libraries are built into third_party/tdlib/out/jniLibs (via third_party/tdlib/build-android.sh or CI tdlib.yml).
+    sourceSets["main"].java.srcDir(rootProject.file("third_party/tdlib/java"))
+    sourceSets["main"].jniLibs.srcDir(rootProject.file("third_party/tdlib/out/jniLibs"))
     sourceSets["test"].resources.srcDir(rootProject.file("core/src/test/resources"))
     testOptions {
         // Lets JVM tests run code that logs through android.util.Log.

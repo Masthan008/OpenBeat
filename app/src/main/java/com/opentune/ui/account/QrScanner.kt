@@ -1,5 +1,7 @@
 package com.opentune.ui.account
 
+import com.opentune.ui.theme.AppShapes
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +77,7 @@ fun QrScannerDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
             // The square to aim at.
             Box(
                 Modifier.align(Alignment.Center).size(250.dp)
-                    .border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(28.dp)),
+                    .border(3.dp, Color.White.copy(alpha = 0.9f), AppShapes.extraLarge),
             )
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().systemBarsPadding().padding(24.dp),

@@ -15,7 +15,7 @@ import kotlin.random.Random
  */
 object Daylist {
     const val ID = "daylist"
-    private const val MIN_SONGS = 2
+    private const val MIN_SONGS = 8
     private const val MAX_SONGS = 40
     private const val DAY = 24 * 60 * 60 * 1000L
 

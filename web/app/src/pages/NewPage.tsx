@@ -13,7 +13,7 @@ export default function NewPage() {
     return (
       <>
         <PageHeader title="New" />
-        <NeedsExtension what="new music" />
+        <NeedsExtension />
       </>
     );
   }

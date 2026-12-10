@@ -13,41 +13,10 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaRecorder
 import com.opentune.data.DebugLog as Log
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-
-/**
- * AAC frames packed for a message: each a two-byte big-endian length, then
- * the frame. About a second of 24 kbps speech is some 3 KB.
- */
-object VoiceFrames {
-    fun pack(frames: List<ByteArray>): ByteArray {
-        val out = ByteArrayOutputStream()
-        frames.forEach { f ->
-            require(f.size <= 0xFFFF)
-            out.write(f.size ushr 8); out.write(f.size and 0xFF); out.write(f)
-        }
-        return out.toByteArray()
-    }
-
-    /** The frames in [data], or null if it isn't a packing of them. */
-    fun unpack(data: ByteArray): List<ByteArray>? {
-        val frames = mutableListOf<ByteArray>()
-        var i = 0
-        while (i < data.size) {
-            if (i + 2 > data.size) return null
-            val n = ((data[i].toInt() and 0xFF) shl 8) or (data[i + 1].toInt() and 0xFF)
-            i += 2
-            if (n == 0 || i + n > data.size) return null
-            frames += data.copyOfRange(i, i + n)
-            i += n
-        }
-        return frames
-    }
-}
 
 private const val RATE = 16_000
 private const val BITRATE = 24_000
@@ -67,7 +36,7 @@ internal fun framesMs(frames: Int): Long = frames * FRAME_SAMPLES * 1000L / RATE
  * traffic doesn't hold it open.
  */
 internal class SpeechGate(private val hangFrames: Int = 10) {
-    private var floor = 120.0
+    private var floor = 200.0
     private var loudRun = 0
     private var hang = 0
     var open = false
@@ -75,14 +44,13 @@ internal class SpeechGate(private val hangFrames: Int = 10) {
 
     /** The next frame's loudness, as RMS of 16-bit samples; whether the gate is open after it. */
     fun next(rms: Double): Boolean {
-        // Sensitive to normal speech even under hardware AGC/AEC while rejecting ambient noise
-        val loud = rms > maxOf(floor * 2.2, 260.0)
+        val loud = rms > maxOf(floor * 3.0, 350.0)
         // Down quickly, up slowly, and slower still while someone talks.
         floor = when {
             rms < floor -> floor * 0.8 + rms * 0.2
-            open -> floor * 0.995 + rms * 0.005
+            open -> floor * 0.998 + rms * 0.002
             else -> floor * 0.98 + rms * 0.02
-        }.coerceIn(25.0, 6_000.0)
+        }.coerceIn(30.0, 6_000.0)
         if (loud) {
             loudRun++
             if (loudRun >= 2) { open = true; hang = hangFrames }
@@ -187,9 +155,7 @@ class VoiceRecorder(
         var samplesIn = 0L
         var eosQueued = false
         var done = false
-        // For a live voice call (gate == true), send small chunks (3 frames = ~192ms) for ultra-low latency;
-        // for recorded voice notes (gate == false), send ~1s pieces.
-        val framesPerPiece = if (gate) 3 else (RATE / FRAME_SAMPLES)
+        val framesPerPiece = RATE / FRAME_SAMPLES // about a second
         // For a call: which frames are speech, in the order they went in.
         val speech = SpeechGate()
         val voiced = ArrayDeque<Boolean>()

@@ -129,6 +129,9 @@
 .ot-circle-button { width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--systemQuinary); transition: background-color .15s, scale .16s var(--ot-ease-settle); }
 .ot-circle-button:hover:not(:disabled) { background: var(--systemQuaternary); }
 .ot-circle-button:active:not(:disabled) { scale: .94; }
+/* The featured shelf's close button, sized to its title row. */
+.ot-circle-button.ot-shelf-close { width: 32px; height: 32px; color: var(--systemSecondary); }
+.ot-circle-button.ot-shelf-close:hover { color: var(--systemPrimary); }
 .ot-circle-button:disabled { opacity: .5; }
 .ot-quick-title { display: flex; align-items: center; justify-content: space-between; margin: 0 var(--body-gutter); }
 .ot-quick-title h2 { font: var(--title-2-emphasized); }
@@ -138,7 +141,10 @@
 .ot-home-links a { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; background: var(--systemQuinary); border-radius: 24px; font-weight: 600; transition: background-color .15s; }
 .ot-home-links a:hover { background: var(--systemQuaternary); }
 /* An announcement the owner publishes (Remote config › banners), above the feed. */
-.ot-banner { margin: 0 var(--body-gutter) 24px; padding: 18px 20px; border-radius: 18px; background: color-mix(in srgb, var(--keyColor) 12%, var(--systemQuinary)); }
+.ot-banner { position: relative; margin: 0 var(--body-gutter) 24px; padding: 18px 52px 18px 20px; border-radius: 18px; background: color-mix(in srgb, var(--keyColor) 12%, var(--systemQuinary)); }
+.ot-banner .ot-banner-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 99px; color: var(--systemSecondary); }
+.ot-banner .ot-banner-close:hover { background: color-mix(in srgb, var(--systemPrimary) 10%, transparent); color: var(--systemPrimary); }
+.ot-banner .ot-banner-close:focus-visible { outline: 2px solid var(--keyColor); outline-offset: 2px; }
 .ot-banner h2 { margin: 0 0 4px; font: var(--title-3-emphasized); }
 .ot-banner p { margin: 0; max-width: 64ch; color: var(--systemSecondary); font: var(--body-tall); }
 .ot-banner > div { margin-top: 12px; }
@@ -162,9 +168,6 @@
 .ot-audio-details p { margin: 14px 0; overflow-wrap: anywhere; }
 .ot-audio-details .ot-audio-done { flex: none; margin: 8px 28px 28px; padding: 15px; border-radius: 30px; background: var(--ot-key-on-dark); color: #26110d; font-weight: 700; }
 .ot-playing-from { position: absolute; top: 22px; left: 25%; right: 25%; text-align: center; text-transform: uppercase; font-size: 10px; letter-spacing: .14em; color: #ffffff99; }
-@media (max-width: 560px) {
-  .ot-playing-from { left: 68px; right: 152px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-}
 .ot-playing-from strong { display: inline-block; margin-top: 3px; text-transform: none; letter-spacing: 0; font-size: 13px; color: #ffffffdd; }
 .ot-player-backdrop { position: absolute; inset: 0; z-index: -1; background: linear-gradient(155deg, var(--cover-color), #100d0c 95%); }
 .ot-player-backdrop.ot-echo { background: radial-gradient(ellipse at 30% 30%, var(--cover-color), transparent 60%), radial-gradient(ellipse at 80% 80%, var(--ot-seed), #100d0c 75%); }
@@ -202,7 +205,8 @@
 }
 @media (max-width: 483px) {
   :root { --body-gutter: 22px; --mobile-top-bar-height: 48px; }
-  .ot-mobile-dock { position: absolute; z-index: 9900; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; display: grid; gap: 10px; pointer-events: none; }
+  /* One column no wider than the screen: a long title in the mini player truncates instead of widening the dock past the edge. */
+  .ot-mobile-dock { position: absolute; z-index: 9900; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; pointer-events: none; }
   .ot-mobile-dock > * { pointer-events: auto; }
   .ot-mini { display: flex; align-items: center; padding: 9px; gap: 4px; border-radius: 28px; }
   .ot-mini > button:not(:first-child) { width: 42px; height: 44px; display: grid; place-items: center; }
@@ -255,9 +259,11 @@
 @container (min-width: 1020px) {
   .ot-set-frame { max-width: calc(204px + 48px + 680px + 2 * var(--body-gutter)); }
   .ot-set-layout { grid-template-columns: 204px minmax(0, 680px); column-gap: 48px; }
-  .ot-set-side { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+  /* The list of sections stays where it is as the rows scroll, below the frosted edge at the
+     page's top (.ot-scroll-edge, 64px) rather than under it; a section jumped to lands there too. */
+  .ot-set-side { position: sticky; top: 76px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
   .ot-set-jump { display: none !important; }
-  .ot-set-section { scroll-margin-top: 24px; }
+  .ot-set-section { scroll-margin-top: 76px; }
 }
 .ot-set-side button { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-nav-item); font: var(--title-3); text-align: start; transition: background-color .15s; }
 .ot-set-side button:hover { background: var(--systemQuinary); }
@@ -317,7 +323,7 @@
    names fade and the rows that only the open sidebar has fold away. Phones keep the full drawer.
    Labels stay in the page for screen readers; the tooltips name each icon for everyone else. */
 @media (min-width: 484px) {
-  .ot-side { overflow: hidden; }
+  .ot-side { overflow: hidden; transition: width .38s var(--ot-ease-settle); }
   .ot-side-top, .ot-side-scroll, .ot-side-bottom { transition: padding .38s var(--ot-ease-settle); }
   .ot-side-wordmark, .ot-side-android { min-width: 0; flex-shrink: 1; overflow: hidden; white-space: nowrap; }
   .ot-side-wordmark, .ot-side-android, .ot-side-label { transition: opacity .22s ease .14s, visibility 0s linear 0s; }
@@ -332,11 +338,29 @@
   /* The names only fade: they stay readable to screen readers. The wordmark and the app link go out of
      reach as well, so the keyboard doesn't land on something that isn't there. */
   .ot-side[data-folded='true'] .ot-side-label { opacity: 0; transition: opacity .12s ease; }
-  .ot-side[data-folded='true'] :is(.ot-side-wordmark, .ot-side-android) { opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility 0s linear .12s; }
+  .ot-side[data-folded='true'] .ot-side-android { opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility 0s linear .12s; }
+  /* Folded, the rail keeps OpenTune's mark at its top, in the middle of the rail; only the name fades.
+     The unfold button sits over the mark, unseen until the pointer (or the keyboard) reaches the top. */
+  .ot-side-top { position: relative; }
+  .ot-side-wordmark-text { transition: opacity .22s ease .14s; }
+  .ot-side-mark { transition: opacity .15s ease; }
+  .ot-side[data-folded='true'] .ot-side-wordmark { min-width: 32px; padding-left: 3px; }
+  .ot-side[data-folded='true'] .ot-side-wordmark-text { opacity: 0; transition: opacity .12s ease; }
+  .ot-side[data-folded='true'] .ot-side-fold { position: absolute; left: 20px; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
+  /* Keyboard focus only: a click leaves focus on the button, and :focus-within kept it showing
+     (and the mark hidden) until a click somewhere else. */
+  .ot-side[data-folded='true'] .ot-side-top:is(:hover, :has(:focus-visible)) .ot-side-fold { opacity: 1; background: var(--systemQuinary); }
+  .ot-side[data-folded='true'] .ot-side-top:is(:hover, :has(:focus-visible)) .ot-side-mark { opacity: 0; }
   /* Section names become a hairline between the groups of icons. */
   .ot-side[data-folded='true'] .ot-side-header { height: 1px; margin: 12px 4px; padding: 0; color: transparent; background: var(--labelDivider); transition: height .38s var(--ot-ease-settle), margin .38s var(--ot-ease-settle), padding .38s var(--ot-ease-settle), color .1s ease, background-color .2s ease .15s; }
   .ot-side[data-folded='true'] :is(.ot-side-extra, .ot-side-full) { max-height: 0; opacity: 0; transition: max-height .38s var(--ot-ease-settle), opacity .12s ease; }
   .ot-side[data-folded='true'] .ot-side-compact { max-height: 48px; opacity: 1; }
+  /* Folded, the extension icon, the account photo and Settings share one centre line down the rail:
+     the Android link next to Settings takes no room, so Settings no longer sits off to the right. */
+  .ot-side-android { max-width: 240px; transition: opacity .22s ease .14s, visibility 0s linear 0s, max-width .38s var(--ot-ease-settle); }
+  .ot-side[data-folded='true'] .ot-side-android { max-width: 0; padding: 0; }
+  .ot-side[data-folded='true'] .ot-side-foot { justify-content: center; }
+  .ot-side[data-folded='true'] .ot-side-compact { align-items: center; }
   .ot-side[data-folded='true'] .ot-side-badge { position: absolute; top: 5px; right: 9px; width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; }
 }
 :root[data-motion='false'] { transition: none !important; }
@@ -358,6 +382,36 @@
 .ot-wash[data-loaded] { opacity: .75; }
 :root[data-appearance='light'] .ot-wash[data-loaded] { opacity: .5; }
 .ot-wash img { position: absolute; left: -20%; top: -50%; width: 140%; max-width: none; height: 200%; object-fit: cover; filter: blur(72px) saturate(1.8); }
+/* The page's own colour laid over the wash, so a pale patch of the cover (a white corner, a mint
+   gradient) can't turn into a bright cloud behind the title. The labels are chosen against that
+   colour, so they stay readable on it. A dark tint also dims the wash a little, and a soft shadow
+   keeps light text off any patch that is still bright. */
+.ot-wash::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--page-tint, var(--pageBG)) 42%, transparent); }
+[data-tint='dark'] .ot-wash img, :root[data-appearance='dark'] #scrollable-page:not([data-tint]) .ot-wash img { filter: blur(72px) saturate(1.6) brightness(.78); }
+/* Settings › Appearance › Page color: the blurred cover follows a chosen dark or light page. */
+[data-tone='dark'] .ot-wash img { filter: blur(72px) saturate(1.5) brightness(.5); }
+[data-tone='dark'] .ot-wash::after { background: color-mix(in srgb, var(--page-tint) 62%, transparent); }
+[data-tone='light'] .ot-wash img { filter: blur(72px) saturate(1.3) brightness(1.25); }
+[data-tone='light'] .ot-wash::after { background: color-mix(in srgb, var(--page-tint) 60%, transparent); }
+[data-tint='dark'] .ot-detail-text { text-shadow: 0 1px 18px rgb(0 0 0 / .3); }
+
+/* Album and playlist pages: Back at the top left, and a frosted strip with the cover, title and
+   Play once the title has scrolled under it (DetailHeader's DetailBar). */
+.ot-detail-bar { position: sticky; top: var(--title-bar-height); z-index: calc(var(--z-default) + 5); display: flex; align-items: center; gap: 12px; height: 56px; margin-bottom: -56px; padding-inline: var(--body-gutter); }
+.ot-detail-bar::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; background: color-mix(in srgb, var(--page-tint, var(--pageBG)) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: inset 0 -.5px 0 var(--labelDivider); transition: opacity .25s ease; }
+.ot-detail-bar[data-stuck]::before { opacity: 1; }
+.ot-detail-back { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 999px; color: var(--systemPrimary); background: var(--systemQuinary); border: .75px solid var(--systemQuaternary); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: background-color .2s ease, scale .2s var(--ot-ease-emph); }
+.ot-detail-back:hover { background: var(--systemQuaternary); }
+/* Over an artist's photograph, before the strip comes in: the dark glass of the hero's own buttons. */
+.ot-detail-bar[data-over-photo]:not([data-stuck]) .ot-detail-back { color: #fff; background: #0000004d; border-color: transparent; }
+.ot-detail-bar[data-over-photo]:not([data-stuck]) .ot-detail-back:hover { background: #00000066; }
+.ot-detail-back:active { scale: .92; }
+.ot-detail-bar-title { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; }
+.ot-detail-bar-play { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 999px; color: var(--button-pill-color, var(--systemPrimary)); background: var(--button-pill-background-color, var(--keyColor)); }
+.ot-detail-bar-title, .ot-detail-bar-play { opacity: 0; translate: 0 8px; pointer-events: none; transition: opacity .22s ease, translate .4s var(--ot-ease-emph); }
+.ot-detail-bar[data-stuck] .ot-detail-bar-title, .ot-detail-bar[data-stuck] .ot-detail-bar-play { opacity: 1; translate: 0 0; pointer-events: auto; }
+.ot-detail-bar[data-stuck] .ot-detail-bar-play:disabled { opacity: .4; pointer-events: none; }
+#scrollable-page[data-own-bar] ~ .ot-scroll-edge { display: none; }
 
 /* Cards: the cover lifts and zooms a little in its frame, a shade rises from the bottom and the play
    disc comes up with it. Translate, scale and opacity only, so a full shelf stays on the compositor. */
@@ -392,12 +446,13 @@
 
 /* Frosted glass along the top of the page once it has scrolled: what slides under the edge blurs
    away instead of being cut off. The phone keeps its own glass top bar. */
-.ot-scroll-edge { position: absolute; top: 0; left: var(--web-navigation-width); right: 0; height: 64px; z-index: calc(var(--z-web-chrome) - 3); pointer-events: none; opacity: 0; transition: opacity .35s ease; -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent); }
+.ot-scroll-edge { position: absolute; top: 0; left: var(--web-navigation-width); right: 0; height: calc(64px + var(--title-bar-height)); z-index: calc(var(--z-web-chrome) - 3); pointer-events: none; opacity: 0; transition: opacity .35s ease; -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent); }
 .ot-scroll-edge[data-shown='true'] { opacity: 1; }
 @media (max-width: 483.98px) { .ot-scroll-edge { display: none; } }
 
 @media (prefers-reduced-transparency: reduce) {
   .ot-wash, .ot-scroll-edge { display: none; }
+  .ot-detail-bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page-tint, var(--pageBG)); }
   .ot-arrow { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--opaqueShelfBG); }
 }
 
@@ -422,4 +477,140 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   .glass-pill[data-liquid]::before, .ot-arrow[data-liquid] { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--opaqueShelfBG); }
+}
+
+/* Scrollbars: the system's grey bar with arrows at each end gives way to a thin rounded thumb with
+   no arrows and no track, faint until the pointer is over what scrolls, brighter on the thumb.
+   Chromium and Safari style it here; Firefox, which has no such hooks, gets its own thin bar.
+   Elements that hide theirs (scrollbar-width: none) still do. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background-color: rgb(128 128 128 / .24); background-clip: padding-box; }
+*:hover::-webkit-scrollbar-thumb { background-color: rgb(128 128 128 / .42); }
+*::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:active { background-color: rgb(128 128 128 / .7); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: rgb(128 128 128 / .42) transparent; }
+}
+
+/* The side panel moving from Up Next to Lyrics or Devices while open: the new one comes in with a
+   short fade and lift, as the panel itself slides in when it opens. */
+@keyframes ot-panel-swap { from { opacity: 0; transform: translateY(10px); } }
+.ot-panel-swap { animation: ot-panel-swap .26s var(--ease-out-panel) both; }
+
+/* Where focus is, for someone using the keyboard only (lib/keyboardFocus.ts): the text colour, not the key colour. */
+:root[data-keyboard] :focus-visible { outline: 2px solid var(--systemPrimary); outline-offset: 2px; }
+:root[data-keyboard] :is(input, textarea, select):focus-visible { outline-offset: 0; }
+
+/*
+ * Names that link somewhere (artists, albums, the now-playing title): no underline on hover. The
+ * name takes the key colour instead; on a page tinted by its artwork, where the key colour may
+ * clash with the tint, it dims a little. Keyboard focus gets a ring.
+ */
+.ot-link, .ot-circle-name { transition: color .18s ease, opacity .18s ease; border-radius: 4px; }
+@media (hover: hover) {
+  .ot-link:hover, .ot-circle-lockup:hover .ot-circle-name { color: var(--keyColor); }
+  [data-tint] .ot-link:hover, [data-tint] .ot-circle-lockup:hover .ot-circle-name { color: inherit; opacity: .7; }
+}
+.ot-link:focus-visible { outline: 2px solid var(--keyColor); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ot-link, .ot-circle-name { transition: none; } }
+
+/*
+ * Home's accent glow (Settings › Appearance, dark mode only): one broad wash of the accent colour
+ * (the playing song's, when colours come from artwork) rising from the top edge. Its light comes
+ * from wide ellipses centred on the edge itself, blurred far past their shapes, so it has no
+ * spot or centre anywhere; a mask fades it into the page. It breathes very slowly, moving only
+ * transform and opacity, so it stays on the compositor.
+ */
+@property --ot-glow { syntax: '<color>'; inherits: true; initial-value: transparent; }
+.ot-home { position: relative; isolation: isolate; }
+.ot-home-glow { display: none; }
+:root[data-appearance='dark'][data-home-glow='true'] .ot-home-glow {
+  --ot-glow: var(--ot-glow-source, var(--ot-seed));
+  transition: --ot-glow 1.6s ease;
+  display: block; position: absolute; z-index: -1; pointer-events: none; overflow: hidden;
+  inset: calc(-1 * var(--ot-home-glow-top, 64px)) 0 auto 0; height: 760px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 30%, rgb(0 0 0 / .6) 58%, rgb(0 0 0 / .2) 80%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 30%, rgb(0 0 0 / .6) 58%, rgb(0 0 0 / .2) 80%, transparent 100%);
+  animation: ot-glow-in 1.2s ease-out both;
+}
+:root[data-appearance='dark'][data-home-glow='true'] .ot-home-glow i { display: none; }
+:root[data-appearance='dark'][data-home-glow='true'] .ot-home-glow i:first-child {
+  display: block; position: absolute; inset: -120px -10% 0 -10%;
+  background:
+    radial-gradient(70% 85% at 28% 0%, color-mix(in oklab, var(--ot-glow) 42%, transparent), transparent 100%),
+    radial-gradient(60% 75% at 78% 0%, color-mix(in oklab, var(--ot-glow) 30%, transparent), transparent 100%),
+    linear-gradient(180deg, color-mix(in oklab, var(--ot-glow) 14%, transparent), transparent 70%);
+  filter: blur(70px);
+  transform-origin: 50% 0;
+  animation: ot-glow-breathe 18s ease-in-out infinite alternate;
+}
+@keyframes ot-glow-breathe {
+  from { transform: scale(1) translate3d(0, 0, 0); opacity: .9; }
+  to { transform: scale(1.06) translate3d(2%, 12px, 0); opacity: 1; }
+}
+@keyframes ot-glow-in { from { opacity: 0; } to { opacity: 1; } }
+:root[data-motion='false'] .ot-home-glow i { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ot-home-glow i { animation: none !important; } }
+
+/* ---- The desktop app's title strip (shell/TitleBar.tsx) ----------------------------------
+   Unlayered, so it wins over the utilities it adjusts. Nothing here applies in a browser. */
+html[data-title-bar] { --title-bar-height: 38px; }
+html[data-title-bar][data-full-screen] { --title-bar-height: 0px; }
+/* The sidebar's glass runs up under the lights; its content starts below them. */
+html[data-title-bar] .ot-side { padding-top: var(--title-bar-height); }
+
+.ot-titlebar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--title-bar-height);
+  /* Above the full-screen player, under menus and dialogs. */
+  z-index: calc(var(--z-contextual-menus) - 1);
+  -webkit-app-region: drag;
+  app-region: drag;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* What opens over the strip takes its own clicks. */
+html[data-title-bar] :is([role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], dialog, [data-radix-popper-content-wrapper]) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.ot-lights {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  display: flex;
+  gap: 8px;
+  translate: 0 -50%;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.ot-light {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.22);
+  color: rgb(0 0 0 / 0.58);
+  cursor: default;
+}
+.ot-light-close { --light: #ff5f57; }
+.ot-light-minimize { --light: #febc2e; }
+.ot-light-zoom { --light: #28c840; }
+.ot-light svg { width: 12px; height: 12px; opacity: 0; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; }
+.ot-light svg .ot-light-fill { fill: currentColor; stroke: none; }
+/* Their marks show under the pointer, on all three together, as on a Mac. */
+.ot-lights:hover .ot-light svg, .ot-light:focus-visible svg { opacity: 1; }
+.ot-light:active { filter: brightness(0.82); }
+.ot-light:focus-visible { outline: 2px solid var(--systemPrimary); outline-offset: 2px; }
+/* Another window in front: grey, until the pointer comes back. */
+.ot-titlebar[data-focused='false'] .ot-lights:not(:hover) .ot-light {
+  background: color-mix(in srgb, var(--systemPrimary) 20%, transparent);
+  box-shadow: none;
 }

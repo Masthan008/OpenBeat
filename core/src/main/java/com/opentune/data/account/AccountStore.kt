@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.opentune.data.DebugLog as Log
+import com.opentune.data.SecretSealer
 import com.opentune.data.innertube.Innertube
 import com.opentune.data.innertube.InnertubeParser
 import com.opentune.data.innertube.StreamResolver
@@ -31,25 +32,42 @@ data class SavedAccount(val id: String, val name: String, val email: String, val
  * profile it belongs to. Several can be saved at once and switched between;
  * one is active and signs every request.
  *
- * Cookies are kept in app-private storage and excluded from Android backups
- * (see res/xml/backup_rules.xml), since they are live credentials. [Innertube]
- * signs requests with the active one; no other token is minted.
+ * Cookies are live credentials. The saved accounts (cookies, profiles and
+ * the profile listened as) are stored as one blob sealed by the [SecretSealer]
+ * given to [init]: on Android, AES-GCM with a key that stays in the
+ * AndroidKeyStore. Never as readable text: if the blob can't be sealed or
+ * opened (no keystore, a key the system dropped, a backup restored onto
+ * another phone) the stored sign-in is cleared and the listener signs in
+ * again. The preferences are also kept out of Android backups and device
+ * transfers (res/xml/backup_rules.xml, data_extraction_rules.xml).
+ * [Innertube] signs requests with the active one; no other token is minted.
  */
 object AccountStore {
     private const val TAG = "AccountStore"
-    private const val K_LIST = "accounts_v2"
+    /** Every saved account as JSON, sealed. */
+    private const val K_SEALED = "accounts_sealed_v1"
+    /** The id of the active account: a random id, nothing secret. */
     private const val K_ACTIVE = "active_id"
-    // Legacy single-account keys, migrated into the list on first run.
+    // Readable keys of earlier versions, sealed and removed on first run:
+    // the account list, and before it a single account.
+    private const val K_LIST = "accounts_v2"
     private const val K_COOKIE = "cookie"
     private const val K_NAME = "profile_name"
     private const val K_EMAIL = "profile_email"
     private const val K_PHOTO = "profile_photo"
     private var prefs: SharedPreferences? = null
+    private var sealer: SecretSealer? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     @Serializable
-    private data class Stored(val id: String, val cookie: String, val name: String = "", val email: String = "", val photo: String? = null)
+    private data class Stored(
+        val id: String, val cookie: String, val name: String = "", val email: String = "", val photo: String? = null,
+        /** The profile listened as ("Listen as"): a Brand channel's ids, or none for the account's own. */
+        val pageId: String? = null,
+        val dataSyncId: String? = null,
+        val channelName: String? = null,
+    )
 
     private val saved = mutableListOf<Stored>()
     private var activeId: String? = null
@@ -60,31 +78,118 @@ object AccountStore {
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
+    private val _listeningAs = MutableStateFlow<String?>(null)
+    /** The Brand profile the active account listens as, by name; null for the account's own. */
+    val listeningAs: StateFlow<String?> = _listeningAs.asStateFlow()
+
+    /**
+     * The profiles the active account can listen as: its own and any Brand
+     * channel it owns, each with its own library, likes and history. Asked of
+     * youtube.com's switcher first, then of YouTube Music's own list.
+     */
+    suspend fun profiles(): List<com.opentune.data.model.AccountChannel> {
+        if (!_signedIn.value) return emptyList()
+        val fromSwitcher = runCatching { InnertubeParser.parseAccountChannels(Innertube.accountSwitcher()) }.getOrDefault(emptyList())
+        if (fromSwitcher.isNotEmpty()) return fromSwitcher
+        return runCatching { InnertubeParser.parseAccountChannels(Innertube.accountsList()) }.getOrDefault(emptyList())
+    }
+
+    /** Listens as [channel] from now on, on the active account; remembered for it. */
+    fun listenAs(channel: com.opentune.data.model.AccountChannel, own: Boolean) {
+        val id = activeId ?: return
+        val i = saved.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
+        saved[i] = if (own) saved[i].copy(pageId = null, dataSyncId = null, channelName = null)
+            else saved[i].copy(pageId = channel.pageId, dataSyncId = channel.dataSyncId, channelName = channel.name)
+        persist()
+        loading?.cancel()
+        applyActive(announce = true)
+        publish()
+        refreshProfile()
+    }
+
+    /** Takes a saved account off this phone; the active one is signed out as [signOut] does. */
+    fun remove(id: String) {
+        if (id == activeId) { signOut(); return }
+        if (saved.removeAll { it.id == id }) { persist(); publish() }
+    }
+
     private val _accounts = MutableStateFlow<List<SavedAccount>>(emptyList())
     /** Every saved account, newest sign-in last, with the active one flagged. */
     val accounts: StateFlow<List<SavedAccount>> = _accounts.asStateFlow()
 
-    fun init(context: Context) {
+    /** [sealer] keeps the saved accounts unreadable at rest; the phone's is a [com.opentune.data.KeystoreSealer]. */
+    fun init(context: Context, sealer: SecretSealer) {
         val p = context.getSharedPreferences("account", Context.MODE_PRIVATE)
         prefs = p
+        this.sealer = sealer
         saved.clear()
-        saved.addAll(load(p))
-        if (saved.isEmpty()) migrateLegacy(p)
+        saved.addAll(load(p, sealer))
         activeId = p.getString(K_ACTIVE, null)?.takeIf { id -> saved.any { it.id == id } } ?: saved.firstOrNull()?.id
         applyActive(announce = false)
         publish()
         if (_signedIn.value) refreshProfile()
     }
 
-    private fun load(p: SharedPreferences): List<Stored> =
-        p.getString(K_LIST, null)?.let { runCatching { json.decodeFromString<List<Stored>>(it) }.getOrNull() }
-            ?.filter { hasSession(it.cookie) }.orEmpty()
+    private fun decode(text: String): List<Stored> = json.decodeFromString<List<Stored>>(text).filter { hasSession(it.cookie) }
 
-    private fun migrateLegacy(p: SharedPreferences) {
-        val cookie = p.getString(K_COOKIE, null)?.takeIf { hasSession(it) } ?: return
-        saved.add(Stored(UUID.randomUUID().toString(), cookie, p.getString(K_NAME, null).orEmpty(), p.getString(K_EMAIL, null).orEmpty(), p.getString(K_PHOTO, null)))
-        p.edit { remove(K_COOKIE); remove(K_NAME); remove(K_EMAIL); remove(K_PHOTO) }
-        persist()
+    private fun load(p: SharedPreferences, sealer: SecretSealer): List<Stored> {
+        val blob = p.getString(K_SEALED, null)
+        if (blob != null) {
+            val opened = runCatching { decode(sealer.open(blob)) }
+            opened.getOrNull()?.let { accounts ->
+                // Readable copies left by an update cut short go now that the sealed one opens.
+                if (hasPlaintext(p)) dropPlaintext(p)
+                return accounts
+            }
+            // Only the exception's type: its message could quote the text it failed on.
+            Log.w(TAG, "The saved sign-in can't be opened (${opened.exceptionOrNull()?.javaClass?.simpleName}); it was cleared, sign in again")
+            clearStored(p, sealer)
+            return emptyList()
+        }
+        if (!hasPlaintext(p)) return emptyList()
+        // First run after the update: seal what earlier versions kept readable, check it
+        // reads back, and only then remove the readable copy.
+        val accounts = p.getString(K_LIST, null)?.let { runCatching { decode(it) }.getOrNull() }?.takeIf { it.isNotEmpty() }
+            ?: listOfNotNull(legacyAccount(p))
+        if (accounts.isNotEmpty() && !writeSealed(p, sealer, accounts))
+            Log.w(TAG, "Couldn't move the saved sign-in to sealed storage; it lasts until the app closes, then sign in again")
+        dropPlaintext(p)
+        return accounts
+    }
+
+    private fun legacyAccount(p: SharedPreferences): Stored? {
+        val cookie = p.getString(K_COOKIE, null)?.takeIf { hasSession(it) } ?: return null
+        return Stored(UUID.randomUUID().toString(), cookie, p.getString(K_NAME, null).orEmpty(), p.getString(K_EMAIL, null).orEmpty(), p.getString(K_PHOTO, null))
+    }
+
+    private fun hasPlaintext(p: SharedPreferences) = listOf(K_LIST, K_COOKIE, K_NAME, K_EMAIL, K_PHOTO).any { p.contains(it) }
+
+    private fun dropPlaintext(p: SharedPreferences) {
+        p.edit(commit = true) { remove(K_LIST); remove(K_COOKIE); remove(K_NAME); remove(K_EMAIL); remove(K_PHOTO) }
+    }
+
+    /** Forgets every stored account and the key, so a new key is made at the next sign-in. */
+    private fun clearStored(p: SharedPreferences, sealer: SecretSealer) {
+        p.edit(commit = true) { remove(K_SEALED); remove(K_ACTIVE) }
+        dropPlaintext(p)
+        sealer.forget()
+    }
+
+    /**
+     * Writes [accounts] sealed and checks the stored copy opens to the same text.
+     * On failure nothing is left stored: no readable fallback.
+     */
+    private fun writeSealed(p: SharedPreferences, sealer: SecretSealer, accounts: List<Stored>): Boolean {
+        val text = json.encodeToString(accounts)
+        return try {
+            check(p.edit().putString(K_SEALED, sealer.seal(text)).commit()) { "not written" }
+            check(sealer.open(p.getString(K_SEALED, null)!!) == text) { "didn't read back" }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't seal the sign-in (${e.javaClass.simpleName}); it isn't kept on this device")
+            p.edit(commit = true) { remove(K_SEALED) }
+            false
+        }
     }
 
     /** A Google cookie only signs requests if it carries one of the SAPISID cookies. */
@@ -98,6 +203,8 @@ object AccountStore {
         activeId = id
         fresh = false
         Innertube.cookie = cookie
+        Innertube.selectChannel(null, null)
+        _listeningAs.value = null
         // Verdicts and client stand-downs made under another session don't hold now.
         StreamResolver.onSessionChanged()
         _signedIn.value = true
@@ -137,12 +244,17 @@ object AccountStore {
         if (a == null) {
             activeId = null
             Innertube.cookie = null
+            Innertube.selectChannel(null, null)
+            _listeningAs.value = null
             if (announce) StreamResolver.onSessionChanged()
             _signedIn.value = false
             _account.value = null
             return
         }
         Innertube.cookie = a.cookie
+        // The account's chosen profile; its own when none was chosen.
+        Innertube.selectChannel(a.pageId, a.dataSyncId)
+        _listeningAs.value = a.channelName
         if (announce) StreamResolver.onSessionChanged()
         _signedIn.value = true
         _account.value = if (a.name.isNotBlank()) Account(a.name, a.email, a.photo) else null
@@ -153,10 +265,11 @@ object AccountStore {
     }
 
     private fun persist() {
-        prefs?.edit {
-            putString(K_LIST, json.encodeToString(saved.toList()))
-            if (activeId != null) putString(K_ACTIVE, activeId) else remove(K_ACTIVE)
-        }
+        val p = prefs ?: return
+        val s = sealer ?: return
+        val accounts = saved.toList()
+        if (accounts.isEmpty()) p.edit(commit = true) { remove(K_SEALED) } else writeSealed(p, s, accounts)
+        p.edit { if (activeId != null) putString(K_ACTIVE, activeId) else remove(K_ACTIVE) }
     }
 
     private var loading: Job? = null
@@ -188,7 +301,7 @@ object AccountStore {
                     record(target, a)
                     return@launch
                 }
-                val why = "Couldn't read the account profile (try ${attempt + 1})"
+                val why = com.opentune.i18n.Tr.f("Couldn't read the account profile (try {0})", attempt + 1)
                 result.exceptionOrNull()?.let { Log.w(TAG, why, it) } ?: Log.w(TAG, "$why: no profile in the answer")
             }
         }

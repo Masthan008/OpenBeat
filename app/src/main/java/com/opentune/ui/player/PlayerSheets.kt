@@ -1,5 +1,6 @@
 package com.opentune.ui.player
 
+import com.opentune.ui.theme.tabular
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,14 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +33,9 @@ import com.opentune.ui.components.FloatingCard
 import com.opentune.ui.components.SheetButton
 import com.opentune.ui.components.SheetTone
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /**
  * Speed, pitch, reverb and bass, with one-tap presets. Changes apply live;
@@ -50,9 +52,12 @@ fun RemixSheet(onDismiss: () -> Unit) {
     FloatingCard(
         onDismiss = onDismiss,
         title = "Remix",
-        icon = Icons.Rounded.GraphicEq,
+        icon = ImageVector.vectorResource(AppIcons.GraphicEq),
         subtitle = preset?.label ?: "Custom",
         contentPadding = PaddingValues(0.dp),
+        expandable = true,
+        fullFraction = 1f,
+        fitContent = false,
         actions = {
             SheetButton("Reset", onClick = { AppSettings.updateSound { RemixPreset.NORMAL.sound } }, modifier = Modifier.weight(1f), enabled = !sound.isDefault)
             SheetButton("Done", onClick = onDismiss, modifier = Modifier.weight(1f), tone = SheetTone.Primary, closes = true)
@@ -107,15 +112,11 @@ fun RemixSheet(onDismiss: () -> Unit) {
             ValueSlider("Bass boost", sound.bassBoost / 1000f, 0f..1f, format = { "${(it * 100).roundToInt()}%" }) { v ->
                 AppSettings.updateSound { it.copy(bassBoost = (v * 1000).roundToInt()) }
             }
-
             ValueSlider(
                 "Volume boost",
-                (sound.volumeBoostPercent - 100) / 100f,
+                ((sound.volumeBoostPercent - 100) / 100f).coerceIn(0f, 1f),
                 0f..1f,
-                format = {
-                    val pct = 100 + (it * 100).roundToInt()
-                    if (pct <= 100) "100% (Normal)" else "$pct% (+${String.format(java.util.Locale.US, "%.1f", 20 * kotlin.math.log10(pct / 100.0))} dB)"
-                }
+                format = { "${sound.volumeBoostPercent}%" },
             ) { v ->
                 AppSettings.updateSound { it.copy(volumeBoostPercent = 100 + (v * 100).roundToInt()) }
             }
@@ -164,7 +165,7 @@ private fun ValueSlider(
     Column(Modifier.padding(top = 10.dp)) {
         Row {
             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(format(value), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(format(value), style = MaterialTheme.typography.labelLarge.tabular, color = MaterialTheme.colorScheme.primary)
         }
         Slider(value = value.coerceIn(range), onValueChange = { onChange(snap(it)) }, valueRange = range)
     }
@@ -180,8 +181,8 @@ private fun semitones(pitch: Float): String {
     val st = 12 * kotlin.math.ln(pitch.toDouble()) / kotlin.math.ln(2.0)
     val r = (st * 10).roundToInt() / 10.0
     return when {
-        r > 0 -> "+$r st"
-        r < 0 -> "$r st"
+        r > 0 -> com.opentune.i18n.Tr.f("+{0} st", r)
+        r < 0 -> com.opentune.i18n.Tr.f("{0} st", r)
         else -> "0 st"
     }
 }
@@ -189,4 +190,46 @@ private fun semitones(pitch: Float): String {
 @Composable
 private fun Unsupported(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+}
+
+/**
+ * Fast playback speed picker for podcasts and spoken audio: one-tap speed
+ * presets (0.75x to 2x) and a fine-tune slider. Changes apply live to Media3/ExoPlayer.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun PlaybackSpeedSheet(onDismiss: () -> Unit) {
+    val sound by AppSettings.sound.collectAsState()
+    val presets = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+    FloatingCard(
+        onDismiss = onDismiss,
+        title = "Playback speed",
+        icon = ImageVector.vectorResource(AppIcons.Speed),
+        subtitle = "%.2f×".format(sound.speed),
+        actions = {
+            SheetButton("Reset", onClick = { AppSettings.updateSound { it.copy(speed = 1f) } }, modifier = Modifier.weight(1f), enabled = sound.speed != 1f)
+            SheetButton("Done", onClick = onDismiss, modifier = Modifier.weight(1f), tone = SheetTone.Primary, closes = true)
+        },
+    ) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { s ->
+                    val selected = kotlin.math.abs(sound.speed - s) < 0.02f
+                    FilterChip(
+                        selected = selected,
+                        onClick = { AppSettings.updateSound { it.copy(speed = s) } },
+                        label = { Text(if (s == 1f) "1× (Normal)" else "${s}×".replace(".0×", "×")) },
+                    )
+                }
+            }
+
+            ValueSlider("Fine tune", sound.speed, 0.5f..2.5f, format = { "%.2f×".format(it) }) { v ->
+                AppSettings.updateSound { it.copy(speed = v) }
+            }
+        }
+    }
 }

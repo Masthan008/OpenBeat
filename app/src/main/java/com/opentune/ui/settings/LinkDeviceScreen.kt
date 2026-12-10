@@ -1,5 +1,7 @@
 package com.opentune.ui.settings
 
+import com.opentune.ui.theme.AppShapes
+
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedContent
@@ -31,23 +33,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Laptop
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Watch
-import androidx.compose.material3.Icon
+import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,14 +62,16 @@ import com.opentune.ui.components.PageHeader
 import com.opentune.ui.components.SheetButton
 import com.opentune.ui.components.SheetTone
 import com.opentune.ui.components.rememberHaptics
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /** The other screens OpenTune can reach from this one. */
-internal enum class LinkTarget(val label: String, val icon: ImageVector) {
-    TV("TV", Icons.Rounded.Tv),
-    COMPUTER("Computer", Icons.Rounded.Laptop),
-    SPEAKER("Speaker", Icons.Rounded.Speaker),
-    FRIEND("Friend", Icons.Rounded.Groups),
-    WATCH("Watch", Icons.Rounded.Watch),
+internal enum class LinkTarget(val label: String, val iconRes: Int) {
+    TV("TV", AppIcons.Tv),
+    COMPUTER("Computer", AppIcons.Laptop),
+    SPEAKER("Speaker", AppIcons.Speaker),
+    FRIEND("Friend", AppIcons.Groups),
+    WATCH("Watch", AppIcons.Watch),
 }
 
 /**
@@ -96,26 +86,35 @@ fun LinkDeviceScreen(
     onBack: () -> Unit,
     onSignIn: () -> Unit,
     onTogether: () -> Unit,
+    onRemote: () -> Unit = {},
+    onConnect: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    // On a TV the page opens on the TV, with signing this one in first.
-    val onTv = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
     var target by rememberSaveable { mutableStateOf(LinkTarget.TV) }
-    var receiving by remember { mutableStateOf(false) }
     var casting by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     // The TV's code read here goes the same way as one scanned with the phone's camera app:
-    // a sign-in code asks to approve, any other OpenTune link opens.
+    // a sign-in code asks to approve, the TV's pair-a-phone code goes to the remote, any other
+    // OpenBlast link opens.
     if (scanning) com.opentune.ui.account.QrScannerDialog(onDismiss = { scanning = false }) { text ->
         scanning = false
-        val view = Intent(Intent.ACTION_VIEW, text.toUri())
-        if (!com.opentune.ui.account.PairingLinks.receive(view)) {
-            if (com.opentune.ui.Links.parse(text) != null || text.startsWith("opentune://")) com.opentune.ui.Links.receive(view)
-            else Pills.error("That isn't an OpenBlast code", context)
+        val view = Intent(Intent.ACTION_VIEW, text.trim().toUri())
+        when (com.opentune.data.remote.ScannedCode.of(text)) {
+            com.opentune.data.remote.ScannedCode.SIGN_IN, com.opentune.data.remote.ScannedCode.WEB_SIGN_IN -> com.opentune.ui.account.PairingLinks.receive(view)
+            com.opentune.data.remote.ScannedCode.REMOTE -> {
+                Pills.info("That's the TV's code for using this phone as a remote. Pairing it as a remote now.", context)
+                com.opentune.ui.remote.RemoteCodes.pending.value = text.trim()
+                onRemote()
+            }
+            // A watch's or TV's devices code asks to add it; any other OpenBlast link opens.
+            com.opentune.data.remote.ScannedCode.OTHER_NEPTUNE ->
+                if (!com.opentune.ui.account.PairingLinks.receive(view)) com.opentune.ui.Links.receive(view)
+            com.opentune.data.remote.ScannedCode.NOT_NEPTUNE ->
+                if (com.opentune.ui.Links.parse(text) != null) com.opentune.ui.Links.receive(view)
+                else Pills.error("That isn't a OpenBlast code. On the TV, open Settings, then Account, and choose Sign in to show one.", context)
         }
     }
     val signedIn by AccountStore.signedIn.collectAsState()
-    if (receiving) com.opentune.ui.account.ReceiveSessionSheet { receiving = false }
     if (casting) com.opentune.ui.cast.CastSheet { casting = false }
 
     fun open(url: String) {
@@ -142,6 +141,13 @@ fun LinkDeviceScreen(
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             )
         }
+        // Your devices first: the computers and watches already linked, found here without picking one below.
+        item {
+            DeviceCard("Your devices", "See and control what plays on your computer and watch, and move the music between them.", compact = true) {
+                Buttons({ SheetButton("Your devices", onClick = onConnect, icon = ImageVector.vectorResource(AppIcons.Devices), tone = SheetTone.Primary) })
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
         item { DevicePicker(target) { target = it } }
         item {
             AnimatedContent(
@@ -155,8 +161,17 @@ fun LinkDeviceScreen(
             ) { shown ->
                 Column(Modifier.padding(top = 20.dp)) {
                     when (shown) {
-                        LinkTarget.TV -> TvSteps(onTv, signedIn, onSignIn, ::camera, { receiving = true }, ::open, ::share)
-                        LinkTarget.COMPUTER -> DeviceCard(
+                        LinkTarget.TV -> TvSteps(signedIn, onSignIn, ::camera, ::open, ::share, onRemote)
+                        LinkTarget.COMPUTER -> {
+                        DeviceCard(
+                            "OpenBlast for computer",
+                            "Sign the computer app in with this phone's YouTube Music account. On the computer, open Settings, then Accounts & integrations, and choose Sign in with your phone.",
+                            compact = true,
+                        ) {
+                            if (signedIn) Buttons({ SheetButton("Scan its code", onClick = ::camera, icon = ImageVector.vectorResource(AppIcons.CameraAlt), tone = SheetTone.Primary) })
+                            else Buttons({ SheetButton("Sign in on this phone first", onClick = onSignIn, tone = SheetTone.Primary) })
+                        }
+                        DeviceCard(
                             "In your browser",
                             "Browse, search and listen on a computer. Your library there stays in that browser.",
                         ) {
@@ -166,17 +181,24 @@ fun LinkDeviceScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(AppShapes.small)
                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                                 Buttons(
-                                    { SheetButton("Share", onClick = { share(WEB_PLAYER) }, icon = Icons.Rounded.Share, tone = SheetTone.Primary) },
-                                    { SheetButton("Open here", onClick = { open(WEB_PLAYER) }, icon = Icons.AutoMirrored.Rounded.OpenInNew) },
+                                    { SheetButton("Share", onClick = { share(WEB_PLAYER) }, icon = ImageVector.vectorResource(AppIcons.Share), tone = SheetTone.Primary) },
+                                    { SheetButton("Open here", onClick = { open(WEB_PLAYER) }, icon = ImageVector.vectorResource(AppIcons.OpenInNew)) },
                                 )
                             }
-                            Step(2, "Add the companion extension", "It lets the page reach YouTube Music from your own browser. Choose Get the Extension in the web player.", last = true)
-                            Note(Icons.Rounded.Lock, "A preview. What you save there stays in that browser; it doesn't sync with this phone.")
+                            Step(2, "Add the companion extension", "It lets the page reach YouTube Music from your own browser. Choose Get the Extension in the web player.")
+                            Step(3, "Share your Discord sign-in", "Optional. In the web player's Discord settings, choose Sign in with your phone, then scan the code with this phone and approve.") {
+                                Buttons({ SheetButton("Open the camera", onClick = ::camera, icon = ImageVector.vectorResource(AppIcons.CameraAlt)) })
+                            }
+                            Step(4, "Connect it to this phone","See and control what plays on the computer from here, and move the music between them.", last = true) {
+                                Buttons({ SheetButton("Your devices", onClick = onConnect, icon = ImageVector.vectorResource(AppIcons.Devices), tone = SheetTone.Primary) })
+                            }
+                            Note(ImageVector.vectorResource(AppIcons.Lock), "Your library and settings there stay in that browser.")
+                        }
                         }
                         LinkTarget.SPEAKER -> DeviceCard(
                             "On a speaker or smart TV",
@@ -184,7 +206,7 @@ fun LinkDeviceScreen(
                         ) {
                             Step(1, "Join the same Wi-Fi", "The speaker or TV and this phone need to be on the same network.")
                             Step(2, "Pick it from the list", "OpenBlast looks for devices nearby. The phone stays the remote.", last = true) {
-                                Buttons({ SheetButton("Find devices", onClick = { casting = true }, icon = Icons.Rounded.Cast, tone = SheetTone.Primary) })
+                                Buttons({ SheetButton("Find devices", onClick = { casting = true }, icon = ImageVector.vectorResource(AppIcons.Cast), tone = SheetTone.Primary) })
                             }
                         }
                         LinkTarget.FRIEND -> DeviceCard(
@@ -193,15 +215,22 @@ fun LinkDeviceScreen(
                         ) {
                             Step(1, "Start a room", "You get a code and a link to send.")
                             Step(2, "Your friend joins", "They open the link, or type the code in OpenBlast.", last = true) {
-                                Buttons({ SheetButton("Listen together", onClick = onTogether, icon = Icons.Rounded.Groups, tone = SheetTone.Primary) })
+                                Buttons({ SheetButton("Listen together", onClick = onTogether, icon = ImageVector.vectorResource(AppIcons.Groups), tone = SheetTone.Primary) })
                             }
                         }
                         LinkTarget.WATCH -> DeviceCard(
                             "On your watch",
                             "A separate Wear OS app plays on the watch itself, over its Wi-Fi or LTE and Bluetooth headphones, with no phone needed.",
                         ) {
-                            Step(1, "Build the watch app", "It isn't in the releases yet. It's the wear folder in the source code.", last = true) {
-                                Buttons({ SheetButton("Source code", onClick = { open(SOURCE) }, icon = Icons.Rounded.Code) })
+                            Step(1, "Build the watch app", "It isn't in the releases yet. It's the wear folder in the source code.") {
+                                Buttons({ SheetButton("Source code", onClick = { open(SOURCE) }, icon = ImageVector.vectorResource(AppIcons.Code)) })
+                            }
+                            Step(2, "Show its code", "On the watch, open OpenBlast and choose Pair with phone.")
+                            Step(3, "Scan it here", "The watch joins your devices: it sees and controls what plays on this phone and your computer. You can sign it in to YouTube Music too.", last = true) {
+                                Buttons(
+                                    { SheetButton("Scan the watch", onClick = ::camera, icon = ImageVector.vectorResource(AppIcons.QrCodeScanner), tone = SheetTone.Primary) },
+                                    { SheetButton("Your devices", onClick = onConnect, icon = ImageVector.vectorResource(AppIcons.Devices)) },
+                                )
                             }
                         }
                     }
@@ -212,38 +241,30 @@ fun LinkDeviceScreen(
     }
 }
 
-/** The steps for a TV: the phone signs the TV in, or (on the TV) the TV shows its code. */
+/** The steps for a TV: the TV shows a code and this phone signs it in. */
 @Composable
 private fun TvSteps(
-    onTv: Boolean,
     signedIn: Boolean,
     onSignIn: () -> Unit,
     camera: () -> Unit,
-    showCode: () -> Unit,
     open: (String) -> Unit,
     share: (String) -> Unit,
+    onRemote: () -> Unit,
 ) {
-    if (onTv) {
-        DeviceCard("Sign this TV in", "Use the YouTube Music account on your phone. No typing with the remote.") {
-            Step(1, "Show a code here", "A QR code comes up on this screen.") {
-                Buttons({ SheetButton("Show the code", onClick = showCode, icon = Icons.Rounded.QrCode2, tone = SheetTone.Primary) })
-            }
-            Step(2, "Scan it with your phone", "Use the phone's camera. OpenBlast opens on the phone and asks you to approve.", last = true)
-            Note(Icons.Rounded.Lock, "Both on the same Wi-Fi. The code lasts two minutes, and the session goes straight from the phone to this TV, encrypted.")
-        }
-        return
+    DeviceCard("Remote control", "Use this phone as a trackpad and remote for OpenBlast on the TV: a cursor you steer with a finger, or a pad of buttons.", compact = true) {
+        Buttons({ SheetButton("Control the TV", onClick = onRemote, icon = ImageVector.vectorResource(AppIcons.Tv), tone = SheetTone.Primary) })
     }
     DeviceCard("Android TV", "Sign the TV in with this phone's YouTube Music account. No typing with the remote.") {
-        Step(1, "Install OpenBlast on the TV", "The same app as this one. Get the universal APK from the latest release.") {
+        Step(1, "Install OpenBlast for TV", "A separate app made for the remote. Get OpenBlast-TV from the latest release.") {
             Buttons(
-                { SheetButton("Get the app", onClick = { open(RELEASES) }, icon = Icons.Rounded.Download) },
-                { SheetButton("Share", onClick = { share(RELEASES) }, icon = Icons.Rounded.Share) },
+                { SheetButton("Get the app", onClick = { open(RELEASES) }, icon = ImageVector.vectorResource(AppIcons.Download)) },
+                { SheetButton("Share", onClick = { share(RELEASES) }, icon = ImageVector.vectorResource(AppIcons.Share)) },
             )
         }
-        Step(2, "Show the code on the TV", "On the TV, open Settings, then Link a device, and choose Show the code.")
+        Step(2, "Show the code on the TV", "On the TV, open Settings, then Account, and choose Sign in.")
         Step(3, "Scan it with this phone", "Scan it right here in OpenBlast, or with the phone's own camera app, then approve on this phone.", last = true) {
             if (signedIn) {
-                Buttons({ SheetButton("Open the camera", onClick = camera, icon = Icons.Rounded.CameraAlt, tone = SheetTone.Primary) })
+                Buttons({ SheetButton("Open the camera", onClick = camera, icon = ImageVector.vectorResource(AppIcons.CameraAlt), tone = SheetTone.Primary) })
             } else {
                 Text(
                     "Sign in to YouTube Music on this phone first.",
@@ -253,11 +274,8 @@ private fun TvSteps(
                 Buttons({ SheetButton("Sign in", onClick = onSignIn, tone = SheetTone.Primary) })
             }
         }
-        Buttons({ SheetButton("TV information", onClick = { open(com.opentune.data.config.RemoteConfig.current.tv) }, icon = Icons.AutoMirrored.Rounded.OpenInNew) })
-        Note(Icons.Rounded.Lock, "Both on the same Wi-Fi. The code lasts two minutes, and the session goes straight to the TV, encrypted. Each keeps its own library.")
-    }
-    DeviceCard("Is this the TV?", "Show a code here and scan it from a signed-in phone.", compact = true) {
-        Buttons({ SheetButton("Show a sign-in code", onClick = showCode, icon = Icons.Rounded.QrCode2) })
+        Buttons({ SheetButton("TV information", onClick = { open(com.opentune.data.config.RemoteConfig.current.tv) }, icon = ImageVector.vectorResource(AppIcons.OpenInNew)) })
+        Note(ImageVector.vectorResource(AppIcons.Lock), "Both on the same Wi-Fi. The code lasts two minutes, and the session goes straight to the TV, encrypted. Each keeps its own library.")
     }
 }
 
@@ -286,14 +304,14 @@ private fun DeviceTile(target: LinkTarget, selected: Boolean, modifier: Modifier
     Column(
         modifier
             .graphicsLayer { scaleX = press; scaleY = press }
-            .clip(RoundedCornerShape(22.dp))
+            .clip(AppShapes.large)
             .background(fill)
             .clickable(interaction, indication = null, role = Role.Tab) { haptics.tick(); onClick() }
             .semantics { this.selected = selected }
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(target.icon, null, Modifier.size(26.dp), tint = ink)
+        Icon(ImageVector.vectorResource(target.iconRes), null, Modifier.size(26.dp), tint = ink)
         Spacer(Modifier.height(6.dp))
         Text(target.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, textAlign = TextAlign.Center)
     }
@@ -306,7 +324,7 @@ private fun DeviceCard(title: String, about: String, compact: Boolean = false, c
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .clip(AppShapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 20.dp, vertical = if (compact) 18.dp else 22.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 4.dp),
@@ -356,7 +374,7 @@ private fun Note(icon: ImageVector, text: String) {
         Modifier
             .fillMaxWidth()
             .padding(top = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(AppShapes.medium)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
@@ -368,5 +386,5 @@ private fun Note(icon: ImageVector, text: String) {
 }
 
 private val WEB_PLAYER get() = com.opentune.data.config.RemoteConfig.current.web
-private const val RELEASES = "https://github.com/Masthan008/OpenBeat/releases/latest"
-private const val SOURCE = "https://github.com/Masthan008/OpenBeat/tree/main/wear"
+private val RELEASES get() = com.opentune.data.config.RemoteConfig.current.repo("releases/latest")
+private val SOURCE get() = com.opentune.data.config.RemoteConfig.current.repo("tree/main/wear")

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { YTMusic } from 'youtubei.js';
-import { cleanVideoId, mapAlbum, mapArtist, mapCategories, mapHome, mapPlaylist, mapSearch, mapShelves, mapSuggestions } from './mappers';
+import { clean, mapAlbum, mapArtist, mapCategories, mapHome, mapPlaylist, mapSearch, mapShelves, mapSuggestions } from './mappers';
 
 // Real responses captured by web/scripts/capture-fixtures.mjs (prompt §0:
 // parsers are tested against what YouTube actually sends). YouTube.js parses
@@ -95,6 +95,11 @@ describe('artist', () => {
     expect(artist.shelves.some((s) => s.items[0]?.kind === 'album')).toBe(true);
     expect(artist.shelves.some((s) => s.layout === 'circle')).toBe(true);
   });
+  it('reads the Subscribe button: the channel and whether the account subscribes', () => {
+    const artist = mapArtist('UCtest', new YTMusic.Artist(response('browse-artist'), actions));
+    expect(artist.subscription?.channelId).toMatch(/^UC/);
+    expect(artist.subscription?.subscribed).toBe(false);
+  });
 });
 
 describe('search', () => {
@@ -131,25 +136,10 @@ describe('categories', () => {
   });
 });
 
-describe('cleanVideoId', () => {
-  it('strips MPED prefix from 15-character video IDs', () => {
-    expect(cleanVideoId('MPEDhVXAEHETMbI')).toBe('hVXAEHETMbI');
-    expect(cleanVideoId('mped9bZkp7q19f0')).toBe('9bZkp7q19f0');
-  });
-
-  it('preserves clean 11-character video IDs', () => {
-    expect(cleanVideoId('dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
-    expect(cleanVideoId('9bZkp7q19f0')).toBe('9bZkp7q19f0');
-  });
-
-  it('extracts videoId from watch and youtu.be URLs', () => {
-    expect(cleanVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42')).toBe('dQw4w9WgXcQ');
-    expect(cleanVideoId('https://youtu.be/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
-  });
-
-  it('returns null for empty or non-video IDs', () => {
-    expect(cleanVideoId(null)).toBeNull();
-    expect(cleanVideoId('')).toBeNull();
-    expect(cleanVideoId('MPREb_12345')).toBeNull();
+describe('titles', () => {
+  it('drops the placeholder YouTube leaves for an inline picture', () => {
+    expect(clean('Paper Lanterns (Live Session)\uFFFC')).toBe('Paper Lanterns (Live Session)');
+    expect(clean('Quiet \uFFFC Harbour')).toBe('Quiet Harbour');
+    expect(clean('  Plain title ')).toBe('Plain title');
   });
 });

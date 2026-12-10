@@ -1,6 +1,6 @@
 {
-  "version": "0.1.7",
-  "builtAt": "2026-11-05T22:19:34.548Z",
+  "version": "0.2.1",
+  "builtAt": "2026-12-09T21:29:33.071Z",
   "files": {
     "chrome": "openblast-extension-chrome.zip",
     "firefox": "openblast-extension-firefox.zip"

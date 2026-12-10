@@ -24,7 +24,8 @@ import {
  *   on our origin relays `window.postMessage` ↔ `runtime.sendMessage`.
  */
 export interface Bridge {
-  readonly transport: 'external' | 'relay';
+  /** `native`: the NepTune desktop app (Electron), whose own main process answers. */
+  readonly transport: 'external' | 'relay' | 'native';
   call<M extends BridgeMethod>(method: M, params: ParamsOf<M>, options?: CallOptions): Promise<ResultOf<M>>;
   /**
    * The extension's pushes (auth changes now, Discord status later). Returns
@@ -158,6 +159,18 @@ function chromeRuntime(): ChromeRuntimeLike | null {
   return typeof runtime?.sendMessage === 'function' ? (runtime as ChromeRuntimeLike) : null;
 }
 
+/**
+ * Chrome's answer when no listener took the message: the worker is starting
+ * (or restarting) and hasn't registered its listeners yet, or the extension
+ * isn't there. The message was never delivered, so sending it again is safe.
+ */
+export function isNotDelivered(message: string | undefined): boolean {
+  return !!message && /could not establish connection|receiving end does not exist/i.test(message);
+}
+
+/** Pauses before re-sending an undelivered message: a waking worker is usually up within these. */
+export const UNDELIVERED_RETRY_MS: readonly number[] = [100, 250, 500];
+
 export function externalBridge(extensionId: string): Bridge | null {
   const runtime = chromeRuntime();
   if (!runtime || !extensionId) return null;
@@ -166,20 +179,37 @@ export function externalBridge(extensionId: string): Bridge | null {
     call(method, params, options) {
       const request = envelope(method, params);
       return withDeadline(options, (settle) => {
-        runtime.sendMessage(extensionId, request, (response) => {
-          // Reading lastError is what tells Chrome the failure was handled.
-          const failure = runtime.lastError?.message;
-          if (failure) return settle({ error: new BridgeCallError('unavailable', failure) });
-          if (!isBridgeResponse(response) || response.id !== request.id) {
-            return settle({ error: new BridgeCallError('protocol', 'Malformed response from the extension') });
-          }
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        let attempt = 0;
+        const send = () => {
           try {
-            settle({ value: unwrap(response as BridgeResponse<typeof method>) });
+            runtime.sendMessage(extensionId, request, (response) => {
+              // Reading lastError is what tells Chrome the failure was handled.
+              const failure = runtime.lastError?.message;
+              if (failure) {
+                const pause = UNDELIVERED_RETRY_MS[attempt++];
+                if (isNotDelivered(failure) && pause !== undefined) {
+                  retry = setTimeout(send, pause);
+                  return;
+                }
+                return settle({ error: new BridgeCallError('unavailable', failure) });
+              }
+              if (!isBridgeResponse(response) || response.id !== request.id) {
+                return settle({ error: new BridgeCallError('protocol', 'Malformed response from the extension') });
+              }
+              try {
+                settle({ value: unwrap(response as BridgeResponse<typeof method>) });
+              } catch (error) {
+                settle({ error });
+              }
+            });
           } catch (error) {
-            settle({ error });
+            // An id Chrome won't take, or a context that has gone: never left as an unhandled rejection.
+            settle({ error: new BridgeCallError('unavailable', error instanceof Error ? error.message : String(error)) });
           }
-        });
-        return () => {};
+        };
+        send();
+        return () => clearTimeout(retry);
       });
     },
     subscribe(listener) {
@@ -229,6 +259,64 @@ export function relayBridge(target: Window = window): Bridge {
   };
 }
 
+// ---- Desktop app: the preload's channel to the main process -------------------------
+
+/**
+ * What the NepTune desktop app's preload script puts on `window` (web/desktop/src/preload).
+ * The main process answers the same envelopes the extension does, so the page needs nothing
+ * else to tell the two apart.
+ */
+export interface NativeBridgeHost {
+  /** Sends one request; resolves with the main process's response envelope. */
+  request(request: BridgeRequest): Promise<unknown>;
+  /** The main process's pushes; returns the unsubscribe. */
+  subscribe(listener: (event: unknown) => void): () => void;
+}
+
+/** The global the desktop app's preload sets. */
+export const NATIVE_BRIDGE_GLOBAL = 'neptuneDesktop';
+
+export function nativeBridgeHost(): NativeBridgeHost | null {
+  const host = (globalThis as Record<string, unknown>)[NATIVE_BRIDGE_GLOBAL] as Partial<NativeBridgeHost> | undefined;
+  return typeof host?.request === 'function' && typeof host.subscribe === 'function' ? (host as NativeBridgeHost) : null;
+}
+
+export function nativeBridge(host: NativeBridgeHost | null = nativeBridgeHost()): Bridge | null {
+  if (!host) return null;
+  return {
+    transport: 'native',
+    call(method, params, options) {
+      const request = envelope(method, params);
+      return withDeadline(options, (settle) => {
+        let live = true;
+        host.request(request).then(
+          (response) => {
+            if (!live) return;
+            if (!isBridgeResponse(response) || response.id !== request.id) {
+              return settle({ error: new BridgeCallError('protocol', 'Malformed response from the desktop app') });
+            }
+            try {
+              settle({ value: unwrap(response as BridgeResponse<typeof method>) });
+            } catch (error) {
+              settle({ error });
+            }
+          },
+          (error: unknown) => live && settle({ error: new BridgeCallError('unavailable', error instanceof Error ? error.message : String(error)) }),
+        );
+        return () => {
+          live = false;
+        };
+      });
+    },
+    subscribe(listener) {
+      return host.subscribe((message) => {
+        const event = message as BridgeEvent | null;
+        if (event && typeof event === 'object' && typeof event.event === 'string') listener(event);
+      });
+    },
+  };
+}
+
 // ---- Detection ----------------------------------------------------------------
 
 export interface DetectedExtension {
@@ -250,6 +338,8 @@ export interface DetectOptions {
 export async function detectExtension(options: DetectOptions = {}): Promise<DetectedExtension | null> {
   const timeoutMs = options.timeoutMs ?? 1500;
   const candidates: Bridge[] = [];
+  const native = nativeBridge();
+  if (native) candidates.push(native);
   const external = options.chromiumExtensionId ? externalBridge(options.chromiumExtensionId) : null;
   if (external) candidates.push(external);
   if (typeof window !== 'undefined') candidates.push(relayBridge(window));

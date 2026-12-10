@@ -4,7 +4,8 @@ import markSvg from '@/assets/logo-mark.svg?raw';
 // currentColor so it follows the text colour it sits in.
 const markup = markSvg.replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"');
 
-export function LogoMark({ size = 20, className }: { size?: number; className?: string }) {
+export function LogoMark({ size = 20, className, bare = false }: { size?: number; className?: string; bare?: boolean }) {
+  void bare;
   return (
     <span
       aria-hidden="true"

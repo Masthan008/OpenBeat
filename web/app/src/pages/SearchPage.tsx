@@ -1,6 +1,8 @@
+import { Clock, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Clock, X } from 'lucide-react';
+import { useArtistContextMenu, useCollectionContextMenu } from '@/components/music/CollectionMenu';
+import { useTrackContextMenu } from '@/components/music/TrackMenu';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { Artwork } from '@/components/music/Artwork';
 import { CategoryTiles } from '@/components/music/CategoryTiles';
@@ -9,18 +11,15 @@ import { playTrack } from '@/components/music/play';
 import { SearchField } from '@/components/music/SearchField';
 import { Shelves } from '@/components/music/ShelfView';
 import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
-import { useYouTubeReady } from '@/data/music/queries';
-import { useCategories, useSearch } from '@/data/music/queries';
+import { useCategories, useSearch, useYouTubeReady } from '@/data/music/queries';
 import type { MusicItem, SearchResults, Shelf } from '@/data/music/types';
 import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
 import {
-  SEARCH_CATEGORIES,
   addSearchHistory,
   clearSearchHistory,
   getSearchHistory,
   removeSearchHistoryItem,
-  type SearchCategory,
 } from './searchHistory';
 
 const KIND_LABEL: Record<MusicItem['kind'], string> = {
@@ -35,27 +34,13 @@ const KIND_LABEL: Record<MusicItem['kind'], string> = {
   unknown: '',
 };
 
-/** Grouped shelves filtered by category. */
-function shelvesFor(results: SearchResults, category: SearchCategory): Shelf[] {
+/** Apple's result shelves, in its order, from results grouped by kind. */
+function shelvesFor(results: SearchResults): Shelf[] {
   const shelf = (title: string, items: MusicItem[], layout: Shelf['layout']): Shelf | null =>
     items.length ? { title, strapline: null, layout, items, seeAll: null } : null;
-
-  if (category === 'songs') {
-    return [shelf('Songs', results.songs, 'tracks')].filter((s): s is Shelf => !!s);
-  }
-  if (category === 'albums') {
-    return [shelf('Albums & Movie Soundtracks', results.albums, 'square')].filter((s): s is Shelf => !!s);
-  }
-  if (category === 'artists') {
-    return [shelf('Artists', results.artists, 'circle')].filter((s): s is Shelf => !!s);
-  }
-  if (category === 'playlists') {
-    return [shelf('Playlists', results.playlists, 'square')].filter((s): s is Shelf => !!s);
-  }
-
   return [
     shelf('Artists', results.artists, 'circle'),
-    shelf('Albums & Soundtracks', results.albums, 'square'),
+    shelf('Albums', results.albums, 'square'),
     shelf('Songs', results.songs, 'tracks'),
     shelf('Playlists', results.playlists, 'square'),
     shelf('Videos', results.videos, 'video'),
@@ -63,14 +48,24 @@ function shelvesFor(results: SearchResults, category: SearchCategory): Shelf[] {
 }
 
 const sectionTitle = 'mx-(--body-gutter) mt-3 type-title-2-emphasized';
+// Top Results: 3 columns, gap 20px; 118px cards with 90px artwork.
 const topGrid =
   'mx-(--body-gutter) mt-3 mb-8 grid grid-cols-3 gap-5 max-lg:grid-cols-2 max-[607px]:grid-cols-[minmax(0,1fr)] max-[607px]:gap-1';
 const top =
-  'grid min-h-[118px] grid-cols-[90px_minmax(0,1fr)] items-center gap-x-3.5 rounded-[8px] bg-quinary px-3 py-3.5 text-left hover:bg-quaternary transition-colors';
+  'grid min-h-[118px] grid-cols-[90px_minmax(0,1fr)] items-center gap-x-3.5 rounded-[8px] bg-quinary px-3 py-3.5 text-left hover:bg-quaternary';
 const topText = 'flex min-w-0 flex-col gap-0.5';
 
 function TopResult({ item }: { item: MusicItem }) {
   const href = hrefFor(item);
+  // A right-click opens the item's menu, as on its card: songs, albums and playlists, artists.
+  const song = useTrackContextMenu(item.kind === 'song' || item.kind === 'video' ? item : null);
+  const list = useCollectionContextMenu(item);
+  const artist = useArtistContextMenu(item);
+  const onContextMenu = (event: React.MouseEvent) => {
+    song.onContextMenu(event);
+    list.onContextMenu(event);
+    artist.onContextMenu(event);
+  };
   const body = (
     <>
       <div className="w-[90px]">
@@ -84,14 +79,22 @@ function TopResult({ item }: { item: MusicItem }) {
       </div>
     </>
   );
+  // The menus sit beside the link, not in it: a click in a menu would otherwise also follow the link.
   return href ? (
-    <PrefetchLink to={href} className={top}>
-      {body}
-    </PrefetchLink>
+    <>
+      <PrefetchLink to={href} className={top} onContextMenu={onContextMenu}>
+        {body}
+      </PrefetchLink>
+      {list.menu}
+      {artist.menu}
+    </>
   ) : (
-    <button className={top} onClick={() => playTrack(item)}>
-      {body}
-    </button>
+    <>
+      <button className={top} onClick={() => playTrack(item)} onContextMenu={onContextMenu}>
+        {body}
+      </button>
+      {song.menu}
+    </>
   );
 }
 
@@ -118,29 +121,22 @@ function ResultsSkeleton() {
   );
 }
 
-function Results({ query, category }: { query: string; category: SearchCategory }) {
+function Results({ query }: { query: string }) {
   const search = useSearch(query);
   if (search.isError) return <LoadError error={search.error} onRetry={() => void search.refetch()} />;
   if (!search.data) return <ResultsSkeleton />;
   const results = search.data;
-  const shelves = shelvesFor(results, category);
-
-  let topItems = results.top;
-  if (category === 'songs') topItems = topItems.filter((i) => i.kind === 'song');
-  else if (category === 'albums') topItems = topItems.filter((i) => i.kind === 'album');
-  else if (category === 'artists') topItems = topItems.filter((i) => i.kind === 'artist');
-  else if (category === 'playlists') topItems = topItems.filter((i) => i.kind === 'playlist' || i.kind === 'spotify-playlist');
-
-  if (!topItems.length && !shelves.length) {
-    return <EmptyState title="No Results" detail={`Try searching for something other than “${query}”.`} />;
+  const shelves = shelvesFor(results);
+  if (!results.top.length && !shelves.length) {
+    return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
   }
   return (
     <>
-      {topItems.length > 0 && (
+      {results.top.length > 0 && (
         <section aria-label="Top Results">
           <h2 className={sectionTitle}>Top Results</h2>
           <div className={topGrid}>
-            {topItems.map((item) => (
+            {results.top.map((item) => (
               <TopResult key={item.id} item={item} />
             ))}
           </div>
@@ -213,7 +209,7 @@ function Landing({ onSelectSearch }: { onSelectSearch: (q: string) => void }) {
       {categories.isError ? (
         <LoadError error={categories.error} onRetry={() => void categories.refetch()} />
       ) : !categories.data ? (
-        <div className="mx-(--body-gutter) mt-6 mb-8 grid grid-cols-4 gap-5 max-md:grid-cols-2" aria-busy="true">
+        <div className="mx-(--body-gutter) mt-[46px] mb-8 grid grid-cols-4 gap-5" aria-busy="true">
           {Array.from({ length: 12 }, (_, i) => (
             <SkeletonBlock key={i} aspectRatio="16 / 9" radius="var(--radius-artwork-large)" />
           ))}
@@ -225,47 +221,28 @@ function Landing({ onSelectSearch }: { onSelectSearch: (q: string) => void }) {
   );
 }
 
-/** Search: sticky bar with category chips, recent searches, and grouped results. */
+/** Search (report §6): a sticky bar with the field, then categories or grouped results. */
 export default function SearchPage() {
   const { missing } = useYouTubeReady();
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
-  const [category, setCategory] = useState<SearchCategory>('all');
-
-  const handleSearch = (q: string) => {
-    if (q) addSearchHistory(q);
-    setParams(q ? { q } : {});
+  const submitSearch = (q: string) => {
+    const trimmed = q.trim();
+    if (trimmed) addSearchHistory(trimmed);
+    setParams(trimmed ? { q: trimmed } : {});
   };
 
   return (
     <>
-      <div className="sticky top-0 z-[calc(var(--z-default)+5)] flex flex-col items-center px-(--body-gutter) pt-3 pb-2 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]">
-        <SearchField initial={query} onSearch={handleSearch} />
-        {query && !missing && (
-          <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-2 [scrollbar-width:none]">
-            {SEARCH_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setCategory(cat.id)}
-                className={`whitespace-nowrap px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                  category === cat.id
-                    ? 'bg-key-bg text-white shadow-sm'
-                    : 'bg-quinary text-secondary hover:bg-quaternary hover:text-white'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-        )}
+      {/*
+        The sticky scope bar holding the field (report §6: 62px, padding 12px 0). Its glass sits on
+        a layer behind it, not on the bar: an element with a backdrop-filter is a backdrop root, so
+        the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
+      */}
+      <div className="sticky top-(--title-bar-height) z-[calc(var(--z-default)+5)] flex justify-center px-(--body-gutter) py-3 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]">
+        <SearchField initial={query} onSearch={submitSearch} />
       </div>
-      {missing ? (
-        <NeedsExtension what="and search YouTube Music" />
-      ) : query ? (
-        <Results query={query} category={category} />
-      ) : (
-        <Landing onSelectSearch={handleSearch} />
-      )}
+      {missing ? <NeedsExtension what="and search YouTube Music" /> : query ? <Results query={query} /> : <Landing onSelectSearch={submitSearch} />}
     </>
   );
 }

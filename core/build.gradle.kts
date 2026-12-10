@@ -25,15 +25,31 @@ fun lastFmCredential(name: String): String {
 }
 
 android {
+    lint {
+        // AGP 8.10's lint can't follow the class hierarchy of classes Kotlin 2.4 compiles.
+        disable += "Instantiatable"
+    }
     namespace = "com.opentune.core"
+    ndkVersion = "27.1.12297006"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     compileSdk = 37
 
     defaultConfig {
         minSdk = 26
+        externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
         buildConfigField("String", "VERSION_NAME", "\"$appVersionName\"")
         buildConfigField("int", "VERSION_CODE", appVersionCode)
         buildConfigField("String", "LASTFM_API_KEY", lastFmCredential("LASTFM_API_KEY"))
         buildConfigField("String", "LASTFM_API_SECRET", lastFmCredential("LASTFM_API_SECRET"))
+        buildConfigField("String", "DISCORD_APP_ID", providers.environmentVariable("DISCORD_APP_ID").orNull.orEmpty().trim().let { id ->
+            require(id.isEmpty() || id.matches(Regex("[0-9]{17,20}"))) { "DISCORD_APP_ID must be a Discord application id" }
+            "\"$id\""
+        })
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
@@ -111,7 +127,7 @@ dependencies {
 
     // ---- InnerTubeX: a second stream extractor (client catalog, cipher tiers, PoTokens) ----
     // Ktor and serialization above are held at its versions.
-    api("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.4")
+    api("com.github.MetrolistGroup.innertubex:innertubex-android:v0.8.6")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 
     // ---- Stream resolution: NewPipe solves YouTube's signature + `n` throttling ----

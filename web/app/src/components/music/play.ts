@@ -1,18 +1,13 @@
 import type { ArtistRef, MusicItem, Track } from '@/data/music/types';
-import type { QueueSource } from '@/playback/queue/timeline';
-import { usePlayer } from '@/state/player';
-import { cleanVideoId } from '@/data/music/mappers';
+import { asEntry, type QueueSource } from '@/playback/queue/timeline';
+import { toast } from '@/components/Toast';
+import { smartOrder, usePlayer } from '@/state/player';
 
 /** A shelf or search item as a queue track. */
 export function toTrack(item: Track | MusicItem, fallbackArtwork?: string | null): Track {
-  const rawId = 'videoId' in item ? item.videoId : item.id;
-  const videoId = cleanVideoId(rawId) || rawId;
-  if ('videoId' in item) {
-    const base = item.thumbnail || !fallbackArtwork ? item : { ...item, thumbnail: fallbackArtwork };
-    return base.videoId === videoId ? base : { ...base, videoId };
-  }
+  if ('videoId' in item) return item.thumbnail || !fallbackArtwork ? item : { ...item, thumbnail: fallbackArtwork };
   return {
-    videoId,
+    videoId: item.id,
     title: item.title,
     artists: item.artists,
     album: item.album,
@@ -50,10 +45,25 @@ export function playList(tracks: Track[], startIndex: number, context: ListConte
   usePlayer.getState().playTracks(prepared(tracks, context), startIndex, context.source);
 }
 
-/** The header's Shuffle: shuffle on, and the list from a random track. */
+/**
+ * The header's Shuffle: shuffle on, and the list from the track the shuffle
+ * puts first, so it doesn't open on a song heard an hour ago (smartOrder).
+ */
 export function shuffleList(tracks: Track[], context: ListContext) {
   if (!tracks.length) return;
   const player = usePlayer.getState();
   if (!player.shuffle) player.toggleShuffle();
-  player.playTracks(prepared(tracks, context), Math.floor(Math.random() * tracks.length), context.source);
+  const list = prepared(tracks, context);
+  const first = smartOrder(list.map((track, i) => ({ i, entry: asEntry(track, 'context', context.source) })))[0]?.i ?? 0;
+  player.playTracks(list, first, context.source);
+}
+
+/** A whole album or playlist after what's playing ([next]) or at the end of the queue. */
+export function queueList(tracks: Track[], context: ListContext, next: boolean) {
+  if (!tracks.length) return;
+  const player = usePlayer.getState();
+  const list = prepared(tracks, context);
+  if (next) player.playNext(list, context.source);
+  else player.addToQueue(list, context.source);
+  toast(`${next ? 'Playing next' : 'Added to queue'}: ${context.source.title}`);
 }

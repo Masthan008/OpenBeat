@@ -1,11 +1,14 @@
-import { Check, Plus, Shuffle } from 'lucide-react';
-import { useState } from 'react';
+import { Check, Link2, ListEnd, ListStart, MoreHorizontal, Plus, Shuffle } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Menu, MenuItem, MenuSeparator } from '@/components/Menu';
 import { PrefetchLink } from '@/components/PrefetchLink';
+import { toast } from '@/components/Toast';
 import { PlayIcon } from '@/components/icons/Transport';
 import { useSetListSaved, useSignedIn } from '@/data/music/queries';
 import type { AppleMotion } from '@/data/apple/motionArt';
 import type { HeaderInfo } from '@/data/music/types';
 import { Artwork } from './Artwork';
+import { DetailBar } from './DetailBar';
 import { ExplicitBadge } from './ExplicitBadge';
 import { MotionArtwork } from './MotionArtwork';
 import { artistHref } from './links';
@@ -20,6 +23,56 @@ interface DetailHeaderProps {
   extra?: React.ReactNode;
   /** Apple's motion artwork for an album, over the cover once it plays. */
   motion?: AppleMotion | null;
+  /** The ⋯ menu's Play Next and Add to Queue, for the whole list. */
+  onQueue?: (next: boolean) => void;
+  /** The list's YouTube Music link, for Copy Link. */
+  shareUrl?: string;
+}
+
+/** ⋯ after Play: the whole album or playlist into the queue, or its link. */
+function ListMenu({ title, onQueue, shareUrl, disabled }: { title: string; onQueue?: (next: boolean) => void; shareUrl?: string; disabled: boolean }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = () => setAnchor(null);
+  return (
+    <>
+      <button
+        className={detailButton.circle}
+        aria-label={`More options for ${title}`}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        disabled={disabled}
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+      >
+        <MoreHorizontal size={18} strokeWidth={2.2} />
+      </button>
+      {anchor && (
+        <Menu anchor={anchor} onClose={close} label={title}>
+          {onQueue && (
+            <>
+              <MenuItem icon={<ListStart size={15} />} onSelect={() => { close(); onQueue(true); }}>
+                Play Next
+              </MenuItem>
+              <MenuItem icon={<ListEnd size={15} />} onSelect={() => { close(); onQueue(false); }}>
+                Add to Queue
+              </MenuItem>
+            </>
+          )}
+          {onQueue && shareUrl && <MenuSeparator />}
+          {shareUrl && (
+            <MenuItem
+              icon={<Link2 size={15} />}
+              onSelect={() => {
+                close();
+                navigator.clipboard.writeText(shareUrl).then(() => toast('Link copied'), () => toast('Couldn’t copy the link'));
+              }}
+            >
+              Copy Link
+            </MenuItem>
+          )}
+        </Menu>
+      )}
+    </>
+  );
 }
 
 /** Shuffle (circle) · Play (pill), report §14; also the Spotify playlist's Import button. */
@@ -31,18 +84,24 @@ export const detailButton = {
 
 /**
  * Album and playlist header (report §3, §14): artwork with its glow, title,
- * artist, metadata, a three-line description, then Shuffle · Play.
+ * artist, metadata, a three-line description right under them, then Shuffle ·
+ * Play level with the artwork's foot. The description row takes the spare
+ * height, so the description sits at its top: at its foot it left a gap under
+ * the title.
  */
-export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }: DetailHeaderProps) {
+export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion, onQueue, shareUrl }: DetailHeaderProps) {
   const [expanded, setExpanded] = useState(false);
   const signedIn = useSignedIn();
   const setSaved = useSetListSaved();
   const library = signedIn ? info.library : null;
+  const title = useRef<HTMLHeadingElement>(null);
   return (
-    // Artwork beside the headings, description and actions; stacked and centred below 768px.
+    <>
+    <DetailBar title={info.title} thumbnail={info.thumbnail} watch={title} onPlay={onPlay} canPlay={canPlay} />
+    {/* Artwork beside the headings, description and actions; stacked and centred below 768px. */}
     <div className="ot-detail relative isolate mb-10 px-(--body-gutter)">
       {info.thumbnail && <CoverWash src={info.thumbnail} />}
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-11 [grid-template-areas:'artwork_headings'_'artwork_description'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-4 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'description']">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-x-[34px] pt-14 [grid-template-areas:'artwork_headings'_'artwork_description'_'artwork_actions'] max-md:grid-cols-[1fr] max-md:grid-rows-[auto] max-md:justify-items-center max-md:pt-12 max-md:text-center max-md:[grid-template-areas:'artwork'_'headings'_'actions'_'description']">
         <div className="ot-detail-cover relative w-[270px] self-start rounded-artwork-lg shadow-[0_24px_60px_-12px_var(--radiosityShadowColor)] [grid-area:artwork] max-lg:w-[220px] max-md:w-[min(270px,70vw)]">
           {info.thumbnail && (
             // A blurred copy behind the artwork: Apple's radiosity glow.
@@ -61,7 +120,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
           )}
         </div>
         <div className="ot-detail-text flex flex-col pt-[37px] [grid-area:headings] max-md:items-center max-md:pt-5">
-          <h1 className="flex items-center type-large-title-emphasized leading-[30px] max-md:justify-center">
+          <h1 ref={title} className="flex items-center type-large-title-emphasized leading-[30px] max-md:justify-center">
             {info.title}
             {info.explicit && <ExplicitBadge size={16} />}
           </h1>
@@ -73,7 +132,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
                   <span key={`${artist.name}-${i}`}>
                     {i > 0 && ', '}
                     {href ? (
-                      <PrefetchLink to={href} className="hover:underline">
+                      <PrefetchLink to={href} className="ot-link">
                         {artist.name}
                       </PrefetchLink>
                     ) : (
@@ -87,7 +146,7 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
           <div className="mt-1 type-callout-emphasized text-secondary">{[info.subtitle, info.meta].filter(Boolean).join(' · ')}</div>
         </div>
         {info.description && (
-          <div className="mt-[38px] flex max-w-[440px] items-end type-body-tall text-secondary [grid-area:description] max-md:mt-5">
+          <div className="mt-4 flex max-w-[440px] items-end self-start type-body-tall text-secondary [grid-area:description] max-md:mt-5">
             <p className={expanded ? 'min-w-0' : 'min-w-0 line-clamp-3'}>
               {info.description}
             </p>
@@ -118,10 +177,12 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, motion }
               {library.saved ? <Check size={18} strokeWidth={2.4} /> : <Plus size={18} strokeWidth={2.4} />}
             </button>
           )}
+          {(onQueue || shareUrl) && <ListMenu title={info.title} onQueue={onQueue} shareUrl={shareUrl} disabled={!canPlay && !shareUrl} />}
           {extra}
         </div>
       </div>
     </div>
+    </>
   );
 }
 

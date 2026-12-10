@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
+import { offeredSources, orderedSources, type LyricsSourceId } from './sources';
 
 /**
  * Which lyric providers are asked, and in what order (the desktop's lyric
@@ -17,6 +17,8 @@ interface LyricsSettings {
   move: (id: LyricsSourceId, by: -1 | 1) => void;
   setPreferSyllables: (on: boolean) => void;
   setPaxsenixKey: (key: string) => void;
+  /** A whole order and set of switched-off sources at once (another device's, taken over Connect). */
+  setSources: (order: readonly LyricsSourceId[], disabled: readonly LyricsSourceId[]) => void;
   reset: () => void;
 }
 
@@ -24,7 +26,7 @@ const KEY = 'opentune:lyrics';
 type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'paxsenixKey'>;
 
 const DEFAULTS: Saved = {
-  order: LYRICS_SOURCES.map((s) => s.id),
+  order: offeredSources(),
   // The keyed routes do nothing without a key; off until one is entered.
   disabled: ['paxsenix-spotify', 'paxsenix-musixmatch'],
   preferSyllables: false,
@@ -59,6 +61,7 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
     },
     setPreferSyllables: (preferSyllables) => save({ preferSyllables }),
     setPaxsenixKey: (paxsenixKey) => save({ paxsenixKey: paxsenixKey.trim() }),
+    setSources: (order, disabled) => save({ order: orderedSources(order), disabled: [...new Set(disabled)] }),
     reset: () => save(DEFAULTS),
   };
 });

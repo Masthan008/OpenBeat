@@ -14,6 +14,10 @@ on:
   pull_request:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to build and attach the .ipa to, e.g. v2.0.2.5 (empty builds the chosen branch)
+        required: false
 
 permissions:
   contents: read
@@ -24,6 +28,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - name: Core tests
         working-directory: ios/OpenTuneCore
         run: |
@@ -38,17 +44,22 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Version
         id: version
         run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          if [ -n "${{ inputs.tag }}" ]; then
+            tag="${{ inputs.tag }}"
+            name="${tag#v}"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             raw_tag="$GITHUB_REF_NAME"
             name=$(echo "${raw_tag#v}" | sed 's/-ios$//')
             tag="$raw_tag"
           else
-            name="1.0.8"
-            tag="v1.0.8-ios"
+            name="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+            tag="v${name}-ios"
           fi
           code="${GITHUB_RUN_NUMBER:-8}"
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -116,7 +127,7 @@ jobs:
             ${{ steps.ipa.outputs.alias }}
 
       - name: Publish for sideloading
-        if: (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[skip deploy]')
+        if: (inputs.tag != '' || github.ref_type == 'tag' || github.ref == 'refs/heads/main') && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[skip deploy]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

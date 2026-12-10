@@ -1,3 +1,5 @@
+- Playlist import & Smart Queue: Import external playlists in Library and enjoy on-device taste steering, AutoEQ headphone curves, and podcast transcripts.
+- Cross-ecosystem upgrades: Improved Wear OS tiles & transfers, desktop gapless/crossfade FFmpeg engine, iOS PoToken & HLS streaming, and web multi-device Connect handoff.
 - Recent songs offline: Settings → Downloads → Recent songs offline keeps the last 5, 10, or 20 listens, optionally while charging; manual downloads are preserved.
 - Listening history: Library → Listening history adds search, Today / 7 days / All time filters, replay of filtered listens, and tap-to-replay.
 - Song clips as tones: Song More menu → Set as ringtone or sound. Download if prompted, choose ringtone/notification/alarm, select Use a clip, set Start and End, preview, and Set clip. AAC clips and Android Modify system settings permission required.

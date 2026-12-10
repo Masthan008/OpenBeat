@@ -1,11 +1,15 @@
 package com.opentune.ui.components
 
+import com.opentune.ui.theme.AppShapes
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import com.opentune.ui.theme.Text
+import com.opentune.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,7 +30,7 @@ import com.opentune.R
 @Composable
 internal fun ReleaseHero(version: String, status: String) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
+    val shape = AppShapes.extraLarge
     Column(Modifier.fillMaxWidth().clip(shape)
         .background(Brush.linearGradient(listOf(colors.primaryContainer, colors.secondaryContainer)))
         .border(1.dp, colors.onPrimaryContainer.copy(alpha = .12f), shape)
@@ -63,7 +67,7 @@ internal fun ReleaseHero(version: String, status: String) {
 @Composable
 internal fun ReleaseNotes(text: String) {
     val lines = remember(text) { text.trim().lines().map { it.trim() }.filter { it.isNotBlank() } }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+    Column(Modifier.fillMaxWidth().clip(AppShapes.large)
         .background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("In this update", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })

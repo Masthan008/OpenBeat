@@ -1,4 +1,6 @@
 import { PrefetchLink } from '@/components/PrefetchLink';
+import { config } from '@/config';
+import { isMobileBrowser } from '@/lib/platform';
 
 /** A page-sized message, centred: also the Spotify page's sign-in invitation. */
 export const stateStyles = {
@@ -8,8 +10,24 @@ export const stateStyles = {
   button: 'mt-3 inline-flex h-8 items-center rounded-pill bg-key-bg px-4 type-body-emphasized text-white',
 };
 
-/** In place of a YouTube page when the extension isn't installed (prompt §1): an invitation, not an error. */
+/**
+ * In place of a YouTube page when the extension isn't installed (prompt §1): an invitation, not an error.
+ * A phone browser can't install it, so there it points at the Android app, as the shell's banner does.
+ */
 export function NeedsExtension({ what = 'YouTube Music' }: { what?: string }) {
+  if (isMobileBrowser()) {
+    return (
+      <div className={stateStyles.state}>
+        <p className={stateStyles.title}>Browse {what} in the OpenBlast app</p>
+        <p className={stateStyles.detail}>
+          This page reaches YouTube Music through the OpenBlast extension, which phone browsers can’t run. The Android app has everything.
+        </p>
+        <a href={config.androidAppUrl} target="_blank" rel="noreferrer" className={stateStyles.button}>
+          Get the App
+        </a>
+      </div>
+    );
+  }
   return (
     <div className={stateStyles.state}>
       <p className={stateStyles.title}>Browse {what} with the OpenBlast extension</p>
@@ -24,30 +42,13 @@ export function NeedsExtension({ what = 'YouTube Music' }: { what?: string }) {
 }
 
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const isNetworkOrCors = error instanceof Error && /failed to fetch|networkerror|cors/i.test(error.message);
   return (
     <div className={stateStyles.state}>
-      <p className={stateStyles.title}>{isNetworkOrCors ? 'Extension Required' : 'Couldn’t load this page'}</p>
-      <p className={stateStyles.detail}>
-        {isNetworkOrCors
-          ? 'Browsing and playing YouTube Music in your browser requires the OpenBlast companion extension to bypass cross-origin restrictions.'
-          : error instanceof Error
-            ? error.message
-            : String(error)}
-      </p>
-      <div className="flex flex-wrap items-center justify-center gap-3 mt-3">
-        {isNetworkOrCors && (
-          <PrefetchLink to="/extension" className={stateStyles.button}>
-            Get the Extension
-          </PrefetchLink>
-        )}
-        <button
-          className={`${stateStyles.button} ${isNetworkOrCors ? 'bg-quinary text-primary hover:bg-quaternary' : ''}`}
-          onClick={onRetry}
-        >
-          Try Again
-        </button>
-      </div>
+      <p className={stateStyles.title}>Couldn’t load this page</p>
+      <p className={stateStyles.detail}>{error instanceof Error ? error.message : String(error)}</p>
+      <button className={stateStyles.button} onClick={onRetry}>
+        Try Again
+      </button>
     </div>
   );
 }

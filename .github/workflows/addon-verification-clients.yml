@@ -10,11 +10,19 @@ concurrency:
   group: addon-verification-clients-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  tdlib:
+    uses: ./.github/workflows/tdlib.yml
+
   android:
+    needs: tdlib
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tdlib-android
+          path: third_party/tdlib/out
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

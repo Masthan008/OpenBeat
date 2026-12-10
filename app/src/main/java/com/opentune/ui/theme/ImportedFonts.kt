@@ -16,9 +16,12 @@ internal object ImportedFonts {
 
     fun importFont(context: Context, uri: Uri): Pair<String, String> {
         val resolver = context.contentResolver
-        val rawName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        val queried = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
-        }.orEmpty().ifBlank { uri.lastPathSegment.orEmpty() }
+        }.orEmpty()
+        val rawName = listOf(queried, uri.lastPathSegment.orEmpty()).firstOrNull {
+            it.endsWith(".ttf", true) || it.endsWith(".otf", true)
+        } ?: queried.ifBlank { uri.lastPathSegment.orEmpty() }
         val name = rawName.substringAfterLast('/').substringAfterLast('\\').take(100)
         require(name.endsWith(".ttf", true) || name.endsWith(".otf", true)) { "Choose a .ttf or .otf font file." }
         val id = UUID.randomUUID().toString()

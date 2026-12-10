@@ -1,5 +1,8 @@
 package com.opentune.ui.settings
 
+import com.opentune.ui.theme.AppShapes
+
+import com.opentune.ui.theme.tabular
 import android.content.Intent
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
@@ -15,9 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Android
+import com.opentune.ui.theme.Icon
 import com.opentune.ui.components.FloatingCard
 import com.opentune.ui.components.ReleaseHero
 import com.opentune.ui.components.ReleaseNotes
@@ -28,7 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,9 @@ import com.opentune.ui.components.SheetButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /**
  * Downloading a release's APK and handing it to Android's installer, with the
@@ -130,64 +134,41 @@ fun UpdateDialog(found: UpdateCheck.Release, onDismiss: () -> Unit, onNotNow: (U
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(if (progress != null) "Downloading…" else if (apk == null) "Open release page" else "Update OpenBlast")
                 }
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = {
-                            if (progress != null) install.cancel()
-                            else {
-                                UpdateCheck.remindLater(context, release.version, days = 3)
-                                onDismiss()
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (progress != null) "Cancel" else "Not now")
-                    }
-                    if (progress == null) {
-                        TextButton(
-                            onClick = {
-                                UpdateCheck.remindLater(context, release.version, days = 3)
-                                onDismiss()
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Remind in 3 days")
-                        }
-                    }
-                }
+                TextButton(onClick = {
+                    if (progress != null) install.cancel() else onNotNow(release)
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (progress != null) "Cancel download" else "Not now") }
             }
         },
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
             .padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            ReleaseHero(release.version, "Update available · you have ${BuildConfig.VERSION_NAME}")
+            ReleaseHero(release.version, com.opentune.i18n.Tr.f("Update available · you have {0}", BuildConfig.VERSION_NAME))
             ReleaseNotes(release.notes)
             if (apk != null) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                Column(Modifier.fillMaxWidth().clip(AppShapes.large)
                     .background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Ready for your phone", style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Icon(Icons.Rounded.Android, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(ImageVector.vectorResource(AppIcons.Android), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(apk.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(if (apk.bytes > 0) "Android app · ${Formatter.formatShortFileSize(context, apk.bytes)}" else "Android app",
+                            Text(if (apk.bytes > 0) com.opentune.i18n.Tr.f("Android app · {0}", Formatter.formatShortFileSize(context, apk.bytes)) else "Android app",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     progress?.let { p ->
                         LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-                        Text("Downloading · ${(p * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                        Text(com.opentune.i18n.Tr.f("Downloading · {0}%", (p * 100).toInt()), style = MaterialTheme.typography.labelMedium.tabular)
                     }
                     if (progress == null && kept > 0) TextButton(onClick = { Updater.deleteCached(context); install.kept = 0 }) {
-                        Text("Remove saved update (${Formatter.formatShortFileSize(context, kept)})")
+                        Text(com.opentune.i18n.Tr.f("Remove saved update ({0})", Formatter.formatShortFileSize(context, kept)))
                     }
                 }
             }
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxWidth().clip(AppShapes.medium)
                         .background(MaterialTheme.colorScheme.errorContainer).padding(16.dp))
             }
             Spacer(Modifier.height(4.dp))

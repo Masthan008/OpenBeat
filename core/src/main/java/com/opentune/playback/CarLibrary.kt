@@ -44,18 +44,10 @@ import java.util.concurrent.ConcurrentHashMap
 @UnstableApi
 class CarLibrary(private val context: Context) {
     /** The songs last listed under each node, for queueing a tapped song's list. */
-    private val listed: MutableMap<String, List<Song>> = java.util.Collections.synchronizedMap(
-        object : LinkedHashMap<String, List<Song>>(32, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Song>>?): Boolean = size > 48
-        }
-    )
+    private val listed = ConcurrentHashMap<String, List<Song>>()
 
     /** Every item handed out, so a browser can look one up again by id. */
-    private val known: MutableMap<String, MediaItem> = java.util.Collections.synchronizedMap(
-        object : LinkedHashMap<String, MediaItem>(128, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaItem>?): Boolean = size > 500
-        }
-    )
+    private val known = ConcurrentHashMap<String, MediaItem>()
 
     private var homeCache: Pair<Long, List<HomeShelf>>? = null
 
@@ -117,7 +109,7 @@ class CarLibrary(private val context: Context) {
 
     /**
      * Items a browser asked to play, as queue items. A single tapped song
-     * brings its list with it; a spoken request ("play … on OpenBlast")
+     * brings its list with it (see [queueFor]); a spoken request ("play … on OpenTune")
      * plays the best match, and autoplay carries on after it.
      */
     suspend fun resolve(items: List<MediaItem>, startIndex: Int, startPositionMs: Long): MediaSession.MediaItemsWithStartPosition {
@@ -133,12 +125,25 @@ class CarLibrary(private val context: Context) {
                 }
                 val at = songs?.indexOfFirst { it.videoId == videoId } ?: -1
                 if (songs != null && at >= 0) {
-                    return MediaSession.MediaItemsWithStartPosition(songs.map { it.toMediaItem() }, at, startPositionMs)
+                    val (queue, start) = queueFor(parent, songs, at)
+                    return MediaSession.MediaItemsWithStartPosition(queue.map { it.toMediaItem() }, start, startPositionMs)
                 }
             }
         }
         return MediaSession.MediaItemsWithStartPosition(items.map(::toQueueItem), startIndex, startPositionMs)
     }
+
+    /**
+     * The queue for the song at [at] in [songs], tapped in the list [parent]: a list of its own
+     * (an album, a playlist, Liked songs, an artist's top songs, the radio stations) plays on from
+     * there, in its order. Home's rows of songs (Quick picks, Listen again), Recent and search
+     * results only sit together loosely: the song plays alone, and its radio follows it, as on
+     * YouTube Music and in the app. Queued with the rest of such a row, the songs after it had
+     * nothing to do with the song playing.
+     */
+    internal fun queueFor(parent: String, songs: List<Song>, at: Int): Pair<List<Song>, Int> =
+        if (parent.startsWith(HOME_SHELF) || parent == RECENT || parent == SEARCH) listOf(songs[at]) to 0
+        else songs to at
 
     /** A queue item for anything a controller sends: the app's own, or a browsed song. */
     fun toQueueItem(item: MediaItem): MediaItem {
@@ -177,8 +182,9 @@ class CarLibrary(private val context: Context) {
             val shelfSongs = shelf.items.mapNotNull { it.toSongOrNull() }
             listed[parent] = shelfSongs
             shelf.items.take(PER_SHELF).mapNotNull { item ->
-                val built = if (item.browseId != null) {
-                    browseFolder(item.browseId, item.title, item.subtitle, item.thumbnailUrl, shelf.title)
+                val browseId = item.browseId
+                val built = if (browseId != null) {
+                    browseFolder(browseId, item.title, item.subtitle, item.thumbnailUrl, shelf.title)
                 } else {
                     item.toSongOrNull()?.let { song(parent, it, group = shelf.title) }
                 }
@@ -189,11 +195,11 @@ class CarLibrary(private val context: Context) {
 
     private suspend fun libraryItems(): List<MediaItem> = buildList {
         val liked = LibraryStore.liked.value
-        add(folder(LIKED, "Liked songs", subtitle = "${liked.size} songs", artwork = liked.firstOrNull()?.thumbnailUrl))
+        add(folder(LIKED, "Liked songs", subtitle = com.opentune.i18n.Tr.f("{0} songs", liked.size), artwork = liked.firstOrNull()?.thumbnailUrl))
         val downloads = Downloads.doneNow()
-        add(folder(DOWNLOADS, "Downloads", subtitle = "${downloads.size} songs", artwork = downloads.firstOrNull()?.song?.thumbnailUrl))
+        add(folder(DOWNLOADS, "Downloads", subtitle = com.opentune.i18n.Tr.f("{0} songs", downloads.size), artwork = downloads.firstOrNull()?.song?.thumbnailUrl))
         LibraryStore.playlists.value.forEach { p ->
-            add(folder("$PLAYLIST${p.id}", p.name, subtitle = "${p.songs.size} songs", artwork = p.songs.firstOrNull()?.thumbnailUrl, type = MediaMetadata.MEDIA_TYPE_PLAYLIST))
+            add(folder("$PLAYLIST${p.id}", p.name, subtitle = com.opentune.i18n.Tr.f("{0} songs", p.songs.size), artwork = p.songs.firstOrNull()?.thumbnailUrl, type = MediaMetadata.MEDIA_TYPE_PLAYLIST))
         }
         if (radioStations().isNotEmpty()) {
             add(folder(RADIO, "Radio", subtitle = "Your stations", artwork = radioStations().firstOrNull()?.favicon))
@@ -216,7 +222,7 @@ class CarLibrary(private val context: Context) {
             folder("$SERVER_ALBUM${a.id}", a.name, a.artist, a.cover, MediaMetadata.MEDIA_TYPE_ALBUM, group = "Recently added")
         }
         val playlists = runCatching { Subsonic.playlists() }.getOrDefault(emptyList()).map { p ->
-            folder("$SERVER_PLAYLIST${p.id}", p.name, "${p.songCount} songs", p.cover, MediaMetadata.MEDIA_TYPE_PLAYLIST, group = "Playlists")
+            folder("$SERVER_PLAYLIST${p.id}", p.name, com.opentune.i18n.Tr.f("{0} songs", p.songCount), p.cover, MediaMetadata.MEDIA_TYPE_PLAYLIST, group = "Playlists")
         }
         return albums + playlists
     }
@@ -279,14 +285,15 @@ class CarLibrary(private val context: Context) {
         .setMediaId(id)
         .setMediaMetadata(
             MediaMetadata.Builder()
-                .setTitle(title)
-                .setSubtitle(subtitle?.takeIf { it.isNotBlank() })
+                // The car draws these itself, so they're put in the app's language here.
+                .setTitle(com.opentune.i18n.Tr.t(title))
+                .setSubtitle(subtitle?.takeIf { it.isNotBlank() }?.let(com.opentune.i18n.Tr::t))
                 .setArtworkUri(CarArtwork.uriFor(context, null, artwork))
                 .setIsPlayable(false)
                 .setIsBrowsable(true)
                 .setMediaType(type)
                 .setExtras(
-                    groupExtras(group).apply {
+                    groupExtras(group?.let(com.opentune.i18n.Tr::t)).apply {
                         browsableStyle?.let { putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, it) }
                     },
                 )
@@ -331,7 +338,7 @@ class CarLibrary(private val context: Context) {
         const val LIKED = "liked"
         const val DOWNLOADS = "downloads"
         const val SEARCH = "search"
-        private const val HOME_SHELF = "home:"
+        internal const val HOME_SHELF = "home:"
         private const val PLAYLIST = "playlist:"
         private const val COLLECTION = "collection:"
         private const val ARTIST = "artist:"

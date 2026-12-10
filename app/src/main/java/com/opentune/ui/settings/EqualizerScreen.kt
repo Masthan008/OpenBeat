@@ -1,5 +1,8 @@
 package com.opentune.ui.settings
 
+import com.opentune.ui.theme.AppShapes
+
+import com.opentune.ui.theme.tabular
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -9,13 +12,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,17 +33,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -65,11 +59,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -83,7 +72,6 @@ import com.opentune.data.settings.EqGroup
 import com.opentune.data.settings.EqPreset
 import com.opentune.data.settings.EqualizerSettings
 import com.opentune.playback.dsp.DspParams
-import com.opentune.ui.components.FocusRing
 import com.opentune.ui.components.GroupCard
 import com.opentune.ui.components.GroupLabel
 import com.opentune.ui.components.NavRow
@@ -95,6 +83,9 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 private const val MAX_DB = 12f
 /** The graph's frequency span, on a log axis. */
@@ -130,14 +121,24 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                     eq.enabled,
                     { v -> AppSettings.updateEqualizer { it.copy(enabled = v) } },
                     summary = "Boosts are balanced with automatic headroom, so they don't distort",
-                    icon = Icons.Rounded.Equalizer,
+                    icon = ImageVector.vectorResource(AppIcons.Equalizer),
+                )
+                // The output media is routed to, kept up as the route changes.
+                val output = com.opentune.playback.OutputEqualizer.output.collectAsState().value?.name
+                ToggleRow(
+                    "Each output its own",
+                    eq.perOutput,
+                    { v -> AppSettings.updateEqualizer { it.copy(perOutput = v, outputs = if (v) it.outputs else emptyMap()) } },
+                    summary = if (eq.perOutput && output != null) com.opentune.i18n.Tr.f("Now set for {0}. Headphones, each Bluetooth device, USB and the speaker keep their own settings", output)
+                        else "Headphones, each Bluetooth device, USB and the speaker keep their own settings",
+                    icon = com.opentune.ui.player.PlayerIcons.Headphones,
                 )
             }
         }
         item {
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(AppShapes.extraLarge)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(top = 16.dp, bottom = 8.dp),
             ) {
@@ -153,7 +154,7 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                     }
                     if (eq.bands.any { it != 0f } || eq.bassDb != 0f || eq.trebleDb != 0f || eq.preampDb != 0f) {
                         TextButton(onClick = { AppSettings.updateEqualizer { it.copy(bands = List(EQ_BANDS_HZ.size) { 0f }, bassDb = 0f, trebleDb = 0f, preampDb = 0f) } }) {
-                            Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp))
+                            Icon(ImageVector.vectorResource(AppIcons.RestartAlt), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Reset")
                         }
@@ -167,7 +168,7 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 ) {
                     shown.forEachIndexed { i, gain ->
                         Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(formatDb(eq.bands[i]), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatDb(eq.bands[i]), style = MaterialTheme.typography.labelSmall.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Fader(
                                 value = gain,
                                 enabled = eq.enabled,
@@ -200,12 +201,12 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                 NavRow(
                     hp?.name ?: "Correct for your headphones",
                     { picking = true },
-                    summary = hp?.let { "AutoEq correction measured by ${it.source} · ${it.filters.size} filters, ${formatDb(it.preampDb)} preamp" }
+                    summary = hp?.let { com.opentune.i18n.Tr.f("AutoEq correction measured by {0} · {1} filters, {2} preamp", it.source, it.filters.size, formatDb(it.preampDb)) }
                         ?: "Pick your model from AutoEq's thousands of measurements",
                     icon = com.opentune.ui.player.PlayerIcons.Headphones,
                 )
                 if (hp != null) {
-                    SettingRow("Turn off headphone correction", icon = Icons.Rounded.Close, onClick = { AppSettings.updateEqualizer { it.copy(headphone = null) } })
+                    SettingRow("Turn off headphone correction", icon = ImageVector.vectorResource(AppIcons.Close), onClick = { AppSettings.updateEqualizer { it.copy(headphone = null) } })
                 }
             }
         }
@@ -223,7 +224,7 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
                         },
                         summary = if (effectsOn) "The equalizer that came with your phone, on top of this one"
                         else "The equalizer that came with your phone. Opening it turns on System audio effects",
-                        icon = Icons.Rounded.PhoneAndroid,
+                        icon = ImageVector.vectorResource(AppIcons.PhoneAndroid),
                     )
                 }
             }
@@ -231,24 +232,21 @@ fun EqualizerScreen(contentPadding: PaddingValues, onBack: () -> Unit) {
         item { GroupLabel("Tone") }
         item {
             GroupCard {
+                val sound by AppSettings.sound.collectAsState()
                 DbSlider("Bass", eq.bassDb, eq.enabled) { v -> AppSettings.updateEqualizer { it.copy(bassDb = v) } }
                 DbSlider("Treble", eq.trebleDb, eq.enabled) { v -> AppSettings.updateEqualizer { it.copy(trebleDb = v) } }
                 DbSlider("Preamp", eq.preampDb, eq.enabled) { v -> AppSettings.updateEqualizer { it.copy(preampDb = v) } }
-                LabeledSlider("Balance", eq.balance, -1f..1f, eq.enabled, format = ::formatBalance) { v ->
-                    AppSettings.updateEqualizer { it.copy(balance = if (abs(v) < 0.04f) 0f else v) }
-                }
-                val sound by AppSettings.sound.collectAsState()
                 LabeledSlider(
                     "Volume boost",
-                    (sound.volumeBoostPercent - 100) / 100f,
+                    ((sound.volumeBoostPercent - 100) / 100f).coerceIn(0f, 1f),
                     0f..1f,
                     enabled = true,
-                    format = {
-                        val pct = 100 + (it * 100).roundToInt()
-                        if (pct <= 100) "100% (Normal)" else "$pct% (+${String.format(java.util.Locale.US, "%.1f", 20 * kotlin.math.log10(pct / 100.0))} dB)"
-                    }
+                    format = { "${sound.volumeBoostPercent}%" },
                 ) { v ->
                     AppSettings.updateSound { it.copy(volumeBoostPercent = 100 + (v * 100).roundToInt()) }
+                }
+                LabeledSlider("Balance", eq.balance, -1f..1f, eq.enabled, format = ::formatBalance) { v ->
+                    AppSettings.updateEqualizer { it.copy(balance = if (abs(v) < 0.04f) 0f else v) }
                 }
             }
         }
@@ -351,9 +349,9 @@ private fun PresetCard(p: EqPreset, selected: Boolean, onClick: () -> Unit) {
     val glow by animateFloatAsState(if (selected) 1f else 0f, tween(260), label = "presetSelected")
     val stages = remember(p) { DspParams(equalizer = EqualizerSettings(enabled = true, bands = p.bands)).stages(48_000).map { it() } }
     Column(
-        Modifier.width(150.dp).clip(RoundedCornerShape(20.dp))
+        Modifier.width(150.dp).clip(AppShapes.large)
             .background(scheme.surfaceContainerHigh)
-            .border(BorderStroke((1 + glow).dp, scheme.primary.copy(alpha = 0.15f + 0.75f * glow)), RoundedCornerShape(20.dp))
+            .border(BorderStroke((1 + glow).dp, scheme.primary.copy(alpha = 0.15f + 0.75f * glow)), AppShapes.large)
             .clickable { haptics.tick(); onClick() }
             .padding(12.dp),
     ) {
@@ -388,7 +386,6 @@ private fun Fader(value: Float, enabled: Boolean, onChange: (Float) -> Unit, mod
     val haptics = rememberHaptics()
     val current by rememberUpdatedState(onChange)
     val now by rememberUpdatedState(value)
-    val interaction = remember { MutableInteractionSource() }
     fun valueAt(y: Float, height: Float): Float {
         val v = ((0.5f - y / height) * 2 * MAX_DB).coerceIn(-MAX_DB, MAX_DB)
         // A small detent at flat.
@@ -396,31 +393,6 @@ private fun Fader(value: Float, enabled: Boolean, onChange: (Float) -> Unit, mod
     }
     Canvas(
         modifier
-            .indication(interaction, FocusRing(RoundedCornerShape(12.dp)))
-            .focusable(enabled, interactionSource = interaction)
-            .onPreviewKeyEvent { e ->
-                if (!enabled || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (e.key) {
-                    Key.DirectionUp -> {
-                        val next = (now + 0.5f).coerceIn(-MAX_DB, MAX_DB)
-                        if (next == 0f && now != 0f) haptics.tick()
-                        current(next)
-                        true
-                    }
-                    Key.DirectionDown -> {
-                        val next = (now - 0.5f).coerceIn(-MAX_DB, MAX_DB)
-                        if (next == 0f && now != 0f) haptics.tick()
-                        current(next)
-                        true
-                    }
-                    Key.DirectionCenter, Key.Enter -> {
-                        haptics.tick()
-                        current(0f)
-                        true
-                    }
-                    else -> false
-                }
-            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onDoubleTap = { current(0f) }, onTap = { current(valueAt(it.y, size.height.toFloat())) })

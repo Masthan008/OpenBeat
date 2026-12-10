@@ -1,7 +1,8 @@
 import { ArrowUpRight, Download, ListMusic, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
-import { useEffect } from 'react';
+import { useCollectionContextMenu } from '@/components/music/CollectionMenu';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
-import { SiSpotify } from 'react-icons/si';
+import { SiSpotify, SiTelegram } from 'react-icons/si';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { LogoMark } from '@/components/icons/LogoMark';
 import {
@@ -12,6 +13,7 @@ import {
   MadeForYouIcon,
   NewIcon,
   RecentlyAddedIcon,
+  ReplayIcon,
   SearchIcon,
   SongsIcon,
   type NavIconProps,
@@ -24,6 +26,8 @@ import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
 import { useUi } from '@/state/ui';
+import { isDesktop } from '@/desktop/desktop';
+import { useTelegram } from '@/desktop/telegram';
 import { AccountButton } from './AccountButton';
 
 interface NavItem {
@@ -36,6 +40,8 @@ const PRIMARY: NavItem[] = [
   { to: '/search', label: 'Search', Icon: SearchIcon },
   { to: '/home', label: 'Home', Icon: HomeIcon },
   { to: '/new', label: 'New', Icon: NewIcon },
+  // From this browser's own plays and the other devices', so it needs no account.
+  { to: '/replay', label: 'Replay', Icon: ReplayIcon },
 ];
 
 const DownloadNavIcon = (props: NavIconProps) => <Download size={props.size ?? 20} className={props.className} />;
@@ -84,6 +90,23 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
   );
 }
 
+/** One of the account's playlists in the sidebar; a right-click opens its menu (play, shuffle, queue, copy link). */
+function SidebarPlaylist({ playlist, onNavigate }: { playlist: Parameters<typeof hrefFor>[0] & { title: string }; onNavigate: () => void }) {
+  const context = useCollectionContextMenu(playlist);
+  return (
+    // Each playlist's glyph is the same one, so the folded rail leaves them out.
+    <li className="ot-side-extra" onContextMenu={context.onContextMenu}>
+      <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onClick={onNavigate}>
+        <span className={icon}>
+          <ListMusic size={17} strokeWidth={1.8} />
+        </span>
+        <span className={navLabel}>{playlist.title}</span>
+      </PrefetchNavLink>
+      {context.menu}
+    </li>
+  );
+}
+
 /** Library and Playlists (report §1), once YouTube requests are made as the user. */
 function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
   const playlists = useLibraryPlaylists();
@@ -100,15 +123,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
           </PrefetchNavLink>
         </li>
         {playlists.data?.map((playlist) => (
-          // Each playlist's glyph is the same one, so the folded rail leaves them out.
-          <li key={playlist.id} className="ot-side-extra">
-            <PrefetchNavLink to={hrefFor(playlist) ?? '/library/playlists'} className={item} onClick={onNavigate}>
-              <span className={icon}>
-                <ListMusic size={17} strokeWidth={1.8} />
-              </span>
-              <span className={navLabel}>{playlist.title}</span>
-            </PrefetchNavLink>
-          </li>
+          <SidebarPlaylist key={playlist.id} playlist={playlist} onNavigate={onNavigate} />
         ))}
       </ul>
     </>
@@ -146,6 +161,25 @@ function SpotifyNav({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
+/** Songs from the listener's Telegram chats, in the desktop app once signed in to Telegram. */
+function TelegramNav({ onNavigate }: { onNavigate: () => void }) {
+  return (
+    <>
+      <h2 className={sectionHeader}>Telegram</h2>
+      <ul className={list}>
+        <li>
+          <PrefetchNavLink to="/telegram" className={item} onClick={onNavigate} title={tip('Telegram Music')}>
+            <span className={icon}>
+              <SiTelegram size={19} />
+            </span>
+            <span className={navLabel}>Telegram Music</span>
+          </PrefetchNavLink>
+        </li>
+      </ul>
+    </>
+  );
+}
+
 /** The left glass sidebar (report §1). */
 export function Sidebar() {
   const drawerOpen = useUi((s) => s.drawerOpen);
@@ -153,13 +187,31 @@ export function Sidebar() {
   const update = useExtensionUpdate();
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
+  const telegram = useTelegram();
   const folded = useUi((s) => s.sidebarCollapsed);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const close = () => setDrawerOpen(false);
-  // The page and the player pill take their left edge from --web-navigation-width (tokens.css).
-  useEffect(() => {
-    if (folded) document.documentElement.dataset.sidebar = 'collapsed';
-    else delete document.documentElement.dataset.sidebar;
+  // The page and the player pill take their left edge from --web-navigation-width (tokens.css),
+  // which changes in one step; the sidebar eases its own width. The page and the pill then slide
+  // from where they were to where they now are, as transforms: no layout on any frame of it.
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const width = () => parseFloat(getComputedStyle(root).getPropertyValue('--web-navigation-width')) || 0;
+    const before = width();
+    if (folded) root.dataset.sidebar = 'collapsed';
+    else delete root.dataset.sidebar;
+    const shift = before - width();
+    const animate = !first.current && shift !== 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    first.current = false;
+    if (!animate) return;
+    // The pill is centred in what's left of the row, so its middle moves half as far.
+    for (const [selector, share] of [['[data-shift="page"]', 1], ['[data-shift="bar"]', 0.5]] as const) {
+      document.querySelector<HTMLElement>(selector)?.animate(
+        [{ transform: `translateX(${shift * share}px)` }, { transform: 'none' }],
+        { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    }
   }, [folded]);
 
   return (
@@ -173,13 +225,14 @@ export function Sidebar() {
       >
         <div className="ot-side-top mt-2 flex h-18 items-center justify-between pr-3 pl-7">
           <PrefetchLink to="/home" className="ot-side-wordmark inline-flex items-center gap-2 rounded-[6px]" aria-label="OpenBlast, Home" onClick={close}>
-            {/* White on dark, as Apple's own wordmark; it follows the label colour so it stays visible in light. */}
-            <LogoMark size={22} className="text-primary" />
-            <span className="type-[700_19px/24px] tracking-[-0.01em]">OpenBlast</span>
+            {/* The wave alone, no tile: white on dark, it follows the label colour so it stays visible in light.
+                Folded, it stays as the rail's mark, and turns into the unfold button under the pointer. */}
+            <LogoMark size={26} bare className="ot-side-mark flex-none text-primary" />
+            <span className="ot-side-wordmark-text type-[700_19px/24px] tracking-[-0.01em]">OpenBlast</span>
           </PrefetchLink>
           {/* Folds the sidebar to a rail of icons and back. Phones have the drawer instead. */}
           <button
-            className="grid size-8 flex-none place-items-center rounded-nav text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary max-sm:hidden"
+            className="ot-side-fold grid size-8 flex-none place-items-center rounded-nav text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary max-sm:hidden"
             onClick={toggleSidebar}
             aria-label={folded ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-expanded={!folded}
@@ -192,20 +245,24 @@ export function Sidebar() {
           <NavList items={PRIMARY} onNavigate={close} />
           {signedIn && <LibraryNav onNavigate={close} />}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
+          {isDesktop && telegram?.state.step === 'ready' && <TelegramNav onNavigate={close} />}
         </div>
         <div className="ot-side-bottom flex flex-col gap-2 pt-3 pr-3 pb-5 pl-5">
-          <PrefetchNavLink to="/extension" className={`${item} relative`} onClick={close} title={tip('OpenBlast Extension')}>
-            {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
-            <span className={icon}>
-              <MdOutlineExtension size={18} />
-            </span>
-            <span className={navLabel}>OpenTune Extension</span>
-            {update.state === 'available' && (
-              <span className="ot-side-badge ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
-                Update
+          {/* The desktop app is its own extension. */}
+          {!isDesktop && (
+            <PrefetchNavLink to="/extension" className={`${item} relative`} onClick={close} title={tip('OpenBlast Extension')}>
+              {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
+              <span className={icon}>
+                <MdOutlineExtension size={18} />
               </span>
-            )}
-          </PrefetchNavLink>
+              <span className={navLabel}>NepTune Extension</span>
+              {update.state === 'available' && (
+                <span className="ot-side-badge ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
+                  Update
+                </span>
+              )}
+            </PrefetchNavLink>
+          )}
           <div className="ot-side-full flex flex-col">
             <AccountButton />
           </div>
@@ -213,17 +270,17 @@ export function Sidebar() {
             <AccountButton compact />
           </div>
           <div className="ot-side-foot flex items-center justify-between">
-            <a className="ot-side-android inline-flex items-center gap-1 ps-1 type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
+            <a className="ot-side-android inline-flex items-center gap-1 ps-1 type-callout text-primary ot-link" href={config.androidAppUrl} target="_blank" rel="noreferrer">
               <span>Get the Android app</span>
               <ArrowUpRight size={14} strokeWidth={2} />
             </a>
-            <PrefetchNavLink to="/settings" className="grid size-7 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary" aria-label="Settings" title="Settings" onClick={close}>
+            <PrefetchNavLink to="/settings" className="grid size-7 place-items-center rounded-nav text-secondary transition-colors duration-150 hover:bg-quinary hover:text-primary aria-[current=page]:bg-quinary aria-[current=page]:text-primary" aria-label="Settings" title="Settings" onClick={close}>
               <Settings size={17} strokeWidth={1.9} />
             </PrefetchNavLink>
           </div>
         </div>
       </nav>
-      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden bg-scrim max-sm:block" onClick={close} aria-hidden="true" />}
+      {drawerOpen && <div className="absolute inset-0 z-[calc(var(--z-web-chrome)-1)] hidden animate-fade bg-scrim max-sm:block" onClick={close} aria-hidden="true" />}
     </>
   );
 }

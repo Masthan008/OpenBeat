@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +40,9 @@ import com.opentune.ui.components.SheetButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 private val ROW = 68.dp
 
@@ -70,8 +70,7 @@ fun LyricsSourcesDialog(onDismiss: () -> Unit) {
             // rather than squeezing the last rows. Drag handles still move rows.
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    if (com.opentune.ui.tv.LocalIsTv.current) "Sources are tried in this order. Use Move up and Move down to reorder. The first source with lyrics wins unless word-by-word lyrics are prioritized."
-                    else "Sources are tried in this order. Drag to reorder them. The first source with lyrics wins unless word-by-word lyrics are prioritized.",
+                    "Sources are tried in this order. Drag to reorder them. The first source with lyrics wins unless word-by-word lyrics are prioritized.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -97,8 +96,8 @@ fun LyricsSourcesDialog(onDismiss: () -> Unit) {
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (!com.opentune.ui.tv.LocalIsTv.current) Icon(
-                            Icons.Rounded.DragHandle,
+                        Icon(
+                            ImageVector.vectorResource(AppIcons.DragHandle),
                             "Drag to reorder",
                             Modifier
                                 .padding(end = 12.dp)
@@ -138,15 +137,11 @@ fun LyricsSourcesDialog(onDismiss: () -> Unit) {
                             )
                         }
                         Icon(
-                            Icons.Rounded.Check,
+                            ImageVector.vectorResource(AppIcons.Check),
                             if (entry.enabled) "On" else "Off",
                             Modifier.padding(start = 12.dp).size(24.dp),
                             tint = if (entry.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
                         )
-                    }
-                    if (com.opentune.ui.tv.LocalIsTv.current) Row {
-                        androidx.compose.material3.TextButton(onClick = { save(order.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) { Text("Move up") }
-                        androidx.compose.material3.TextButton(onClick = { save(order.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < order.lastIndex) { Text("Move down") }
                     }
                     HorizontalDivider()
                   }

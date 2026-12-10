@@ -64,7 +64,7 @@ class SpotifyLibraryTest {
 
     @Test
     fun descriptionsHandleEntitiesLineBreaksAndUnfinishedMarkup() {
-        assertEquals("R&B '90s — <3", SpotifyLibrary.plainDescription("<p>R&amp;B&nbsp;&#39;90s<br>&#x2014; &lt;3</p>"))
+        assertEquals("R&B '90s \uD83C\uDFB5 <3", SpotifyLibrary.plainDescription("<p>R&amp;B&nbsp;&#39;90s<br>&#x1F3B5; &lt;3</p>"))
         assertEquals("Artists and more", SpotifyLibrary.plainDescription("<a href='spotify:playlist:x'>Artists</a> and <b>more"))
         assertEquals("1 < 2 and A & B", SpotifyLibrary.plainDescription("1 < 2 and A & B"))
         assertEquals("Visible", SpotifyLibrary.plainDescription("<!-- hidden --><script>hidden()</script><style>.x{}</style>Visible"))

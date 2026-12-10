@@ -1,5 +1,7 @@
 package com.opentune.ui.library
 
+import com.opentune.ui.theme.AppShapes
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -19,29 +21,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,6 +67,9 @@ import com.opentune.data.download.downloadSelection
 import com.opentune.ui.components.Haptics
 import com.opentune.ui.components.rememberHaptics
 import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.opentune.ui.theme.AppIcons
 
 /**
  * Download every song in a list, with how far it's got: "Download",
@@ -85,7 +78,21 @@ import kotlinx.coroutines.delay
  * last one is done.
  */
 /** The list a [DownloadAllButton] downloads, kept so the library can show it as a list of its downloads. */
-data class DownloadedListInfo(val id: String, val title: String, val subtitle: String, val thumbnailUrl: String?)
+data class DownloadedListInfo(val id: String, val title: String, val subtitle: String, val thumbnailUrl: String?, val songIds: List<String> = emptyList()) {
+    /** All of it downloaded at once ("Download all"). */
+    fun keepWhole(songs: List<Song>) =
+        com.opentune.data.download.DownloadedLists.save(id, title, subtitle, thumbnailUrl ?: songs.firstOrNull()?.thumbnailUrl, songs.map { it.videoId })
+
+    /** [songs] of it downloaded one by one; past five, the list shows on the Downloads page. */
+    fun keepPicked(songs: List<Song>) =
+        com.opentune.data.download.DownloadedLists.noteSongs(id, title, subtitle, thumbnailUrl ?: songs.firstOrNull()?.thumbnailUrl, songs.map { it.videoId }, songIds)
+}
+
+/**
+ * The album or playlist a page shows, for the songs downloaded from it one by one (their menus,
+ * or several picked at once), so the Downloads page can gather them under it. Null elsewhere.
+ */
+val LocalDownloadList = androidx.compose.runtime.compositionLocalOf<DownloadedListInfo?> { null }
 
 @Composable
 fun DownloadAllButton(songs: List<Song>, modifier: Modifier = Modifier, list: DownloadedListInfo? = null) {
@@ -114,19 +121,19 @@ fun DownloadAllButton(songs: List<Song>, modifier: Modifier = Modifier, list: Do
         wanted.forEach { Downloads.enqueue(context, it) }
         list?.let { com.opentune.data.download.DownloadedLists.save(it.id, it.title, it.subtitle, it.thumbnailUrl, songs.map { s -> s.videoId }) }
     }
-    if (options) FloatingCard(onDismiss = { options = false }, title = "Playlist downloads", icon = Icons.Rounded.Download) {
-        Text("$done of ${wanted.size} songs saved · $going pending", Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+    if (options) FloatingCard(onDismiss = { options = false }, title = "Playlist downloads", icon = ImageVector.vectorResource(AppIcons.Download)) {
+        Text(com.opentune.i18n.Tr.f("{0} of {1} songs saved · {2} pending", done, wanted.size, going), Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             style = MaterialTheme.typography.bodyMedium)
-        if (done + going < wanted.size) MenuRow(Icons.Rounded.Download, "Download remaining songs") {
+        if (done + going < wanted.size) MenuRow(ImageVector.vectorResource(AppIcons.Download), "Download remaining songs") {
             downloadRemaining()
             options = false
         }
-        if (going > 0) MenuRow(Icons.Rounded.Close, "Cancel downloads") {
+        if (going > 0) MenuRow(ImageVector.vectorResource(AppIcons.Close), "Cancel downloads") {
             started = false
             Downloads.cancelAll(context, wanted)
             options = false
         }
-        if (selection.stored.isNotEmpty()) MenuRow(Icons.Rounded.DeleteOutline, "Remove all downloads") {
+        if (selection.stored.isNotEmpty()) MenuRow(ImageVector.vectorResource(AppIcons.DeleteOutline), "Remove all downloads") {
             options = false
             confirmRemove = true
         }
@@ -157,17 +164,17 @@ fun DownloadAllButton(songs: List<Song>, modifier: Modifier = Modifier, list: Do
     ) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
             when {
-                all -> Icon(Icons.Rounded.DownloadDone, null, tint = scheme.primary, modifier = Modifier.size(22.dp))
+                all -> Icon(ImageVector.vectorResource(AppIcons.DownloadDone), null, tint = scheme.primary, modifier = Modifier.size(22.dp))
                 going > 0 -> CircularProgressIndicator(progress = { progress }, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp), trackColor = scheme.onSurface.copy(alpha = 0.15f))
-                else -> Icon(Icons.Rounded.Download, null, modifier = Modifier.size(22.dp))
+                else -> Icon(ImageVector.vectorResource(AppIcons.Download), null, modifier = Modifier.size(22.dp))
             }
         }
         Spacer(Modifier.width(8.dp))
         Text(
             when {
                 all -> "Downloaded · Manage"
-                going > 0 -> "Downloading · $done/${wanted.size}"
-                done > 0 -> "Download the other ${wanted.size - done}"
+                going > 0 -> com.opentune.i18n.Tr.f("Downloading · {0}/{1}", done, wanted.size)
+                done > 0 -> com.opentune.i18n.Tr.f("Download the other {0}", wanted.size - done)
                 else -> "Download all"
             },
             style = MaterialTheme.typography.labelLarge,
@@ -188,7 +195,7 @@ fun AddSongsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(22.dp))
+        Icon(ImageVector.vectorResource(AppIcons.PlaylistAdd), null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Text("Add songs", style = MaterialTheme.typography.labelLarge)
     }
@@ -232,23 +239,26 @@ fun AddSongsSheet(playlistId: String, onDismiss: () -> Unit) {
     FloatingCard(
         onDismiss = onDismiss,
         title = "Add songs",
-        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+        icon = ImageVector.vectorResource(AppIcons.PlaylistAdd),
+        // Opens at half height; dragged or scrolled up, it takes over the page.
         expandable = true,
+        fitContent = false,
+        fullFraction = 1f,
         header = {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
                 placeholder = { Text("Search for songs") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                shape = RoundedCornerShape(18.dp),
+                leadingIcon = { Icon(ImageVector.vectorResource(AppIcons.Search), null) },
+                shape = AppShapes.medium,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
             )
         },
     ) {
         val list = results ?: recent
-        Column(Modifier.weight(1f, fill = false).heightIn(min = 120.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(
                 when {
                     searching -> "Searching…"
@@ -282,12 +292,12 @@ internal fun AddRow(song: Song, added: Boolean, progress: com.opentune.data.spot
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(AppShapes.medium)
             .clickable(enabled = !added && progress?.busy != true) { haptics.press(); onAdd() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.size(48.dp), RoundedCornerShape(10.dp))
+        Artwork(song.thumbnailUrl.artworkAt(ROW_ART_PX), Modifier.size(48.dp), AppShapes.small)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -308,7 +318,7 @@ internal fun AddRow(song: Song, added: Boolean, progress: com.opentune.data.spot
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             } else AnimatedContent(added, transitionSpec = { (fadeIn(tween(180)) + scaleIn(tween(220), 0.6f)) togetherWith fadeOut(tween(120)) }, label = "addIcon") { a ->
                 Icon(
-                    if (a) Icons.Rounded.Check else Icons.Rounded.Add,
+                    if (a) ImageVector.vectorResource(AppIcons.Check) else ImageVector.vectorResource(AppIcons.Add),
                     if (a) "Added" else if (progress?.failed == true) "Retry adding to playlist" else "Add to playlist",
                     tint = if (a) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
@@ -350,7 +360,7 @@ private fun ListHeart(saved: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            if (saved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            if (saved) ImageVector.vectorResource(AppIcons.Favorite) else ImageVector.vectorResource(AppIcons.FavoriteBorder),
             if (saved) "Remove from library" else "Save to library",
             Modifier.size(22.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
             tint = if (saved) androidx.compose.ui.graphics.Color(0xFFFF4D6D) else MaterialTheme.colorScheme.onSurface,
@@ -373,12 +383,14 @@ fun ListTools(
     /** For a playlist on the account's YouTube Music: who can see it, and changing that. */
     privacy: com.opentune.data.model.PlaylistPrivacy? = null,
     onPrivacy: (() -> Unit)? = null,
+    /** False when the page's own button row already offers the download, as the hero pages' does. */
+    showDownload: Boolean = true,
 ) {
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (saved != null) ListHeart(saved, onSave)
         if (onPrivacy != null) com.opentune.ui.components.PrivacyButton(privacy, onPrivacy)
         if (onAddSongs != null) AddSongsButton(onAddSongs)
-        if (songs.isNotEmpty()) DownloadAllButton(songs, list = list)
-        if (onShare != null) RoundToolButton(Icons.Rounded.Share, "Share", onShare)
+        if (showDownload && songs.isNotEmpty()) DownloadAllButton(songs, list = list)
+        if (onShare != null) RoundToolButton(ImageVector.vectorResource(AppIcons.Share), "Share", onShare)
     }
 }

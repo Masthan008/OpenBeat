@@ -20,6 +20,7 @@ import {
   type QueueEntry,
   type QueueSource,
 } from '@/playback/queue/timeline';
+import { isTelegramSong } from '@/desktop/telegramMedia';
 import { trackLog } from '@/playback/trackLog';
 import { getOfflineTrack } from '@/playback/download';
 import { iframeDeck } from '@/playback/youtube/iframeDeck';
@@ -27,6 +28,10 @@ import { useEqualizerStore } from '@/playback/dsp';
 import { findJioSaavn } from '@/addons/jiosaavn';
 import { fetchJson, useAddons } from '@/addons/client';
 import type { LoadedTrack, YouTubeEngine } from '@/playback/youtube/engine';
+import { ARTIST_GAP, seeds, shuffle as engineShuffle, steer, upNext } from '@/reco/queueEngine';
+import { ListeningSession } from '@/reco/session';
+import { profileNow, tasteNow } from '@/reco/signals';
+import { songOfEntry, songOfTrack } from '@/reco/song';
 
 export interface NowPlaying {
   videoId: string;
@@ -53,6 +58,8 @@ interface Settings {
   volume: number;
   muted: boolean;
   crossfadeSec: number;
+  /** Turn down songs YouTube measured as louder than its reference level (Android: Loudness normalization). */
+  normalize: boolean;
 }
 
 interface PlayerState extends Settings {
@@ -91,12 +98,13 @@ interface PlayerState extends Settings {
   setVolume: (volume: number) => void;
   toggleMute: () => void;
   setCrossfade: (seconds: number) => void;
+  setNormalize: (on: boolean) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
 
 const SETTINGS_KEY = 'opentune:player';
-const DEFAULT_SETTINGS: Settings = { shuffle: false, repeat: 'off', autoplay: true, volume: 1, muted: false, crossfadeSec: 0 };
+const DEFAULT_SETTINGS: Settings = { shuffle: false, repeat: 'off', autoplay: true, volume: 1, muted: false, crossfadeSec: 0, normalize: true };
 
 function loadSettings(): Settings {
   try {
@@ -107,8 +115,8 @@ function loadSettings(): Settings {
 }
 
 function saveSettings(state: Settings) {
-  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec } = state;
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec }));
+  const { shuffle, repeat, autoplay, volume, muted, crossfadeSec, normalize } = state;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ shuffle, repeat, autoplay, volume, muted, crossfadeSec, normalize }));
 }
 
 // ---- Decks: two engines, so a crossfade can play the next track under this one ------------
@@ -118,6 +126,8 @@ interface Deck {
   audio: HTMLAudioElement;
   /** The crossfade's share of the volume, 0–1. */
   gain: number;
+  /** YouTube's loudness measurement for the track this deck plays, in dB over its reference; null when unknown. */
+  loudnessDb: number | null;
 }
 
 let decks: Deck[] | null = null;
@@ -141,7 +151,7 @@ function getDecks(): Promise<Deck[]> {
       // is fetched with CORS (prompt §6, the Web Audio caveat).
       audio.crossOrigin = 'anonymous';
       const engine = new YouTubeEngine(audio);
-      const deck: Deck = { engine, audio, gain: 1 };
+      const deck: Deck = { engine, audio, gain: 1, loudnessDb: null };
       engine.onFatal = (videoId, message) => {
         if (decks?.[active] !== deck) return;
         trackLog.e(`stopped: ${message}`, videoId);
@@ -153,6 +163,7 @@ function getDecks(): Promise<Deck[]> {
         // video's own ("Doja Cat - Woman" by "dojacatVEVO") would replace them.
         const { queue, index } = usePlayer.getState();
         const entry = queue[index];
+        setLoudness(deck, track);
         applyTrack(track, entry?.track.videoId === track.videoId ? entry.track : undefined);
       };
       bindElement(deck, n);
@@ -167,9 +178,28 @@ function getDecks(): Promise<Deck[]> {
   return decksPromise;
 }
 
+/**
+ * The volume factor that brings a song YouTube measured at [loudnessDb] down to its reference
+ * level, as the phone's Loudness normalization does at its Normal level. An audio element can't
+ * go over full volume, so a quiet song is left as it is rather than lifted.
+ */
+export function normalizationGain(loudnessDb: number | null, on: boolean): number {
+  if (!on || loudnessDb == null || !Number.isFinite(loudnessDb) || loudnessDb <= 0) return 1;
+  return 10 ** (-loudnessDb / 20);
+}
+
 function applyVolumes() {
-  const { volume, muted } = usePlayer.getState();
-  for (const deck of decks ?? []) deck.audio.volume = muted ? 0 : Math.min(1, Math.max(0, volume * deck.gain));
+  const { volume, muted, normalize } = usePlayer.getState();
+  for (const deck of decks ?? []) {
+    const level = volume * deck.gain * normalizationGain(deck.loudnessDb, normalize);
+    deck.audio.volume = muted ? 0 : Math.min(1, Math.max(0, level));
+  }
+}
+
+/** Notes the measured loudness of what [deck] now plays (none for add-on and JioSaavn files) and applies it. */
+function setLoudness(deck: Deck, track: LoadedTrack) {
+  deck.loudnessDb = track.loudnessDb;
+  applyVolumes();
 }
 
 function extensionReady(): boolean {
@@ -199,6 +229,8 @@ function hintOf(track: Track): NowPlaying {
 // come back around as a control.
 
 export type PartyControl = { kind: 'toggle' } | { kind: 'next' } | { kind: 'previous' } | { kind: 'seek'; ms: number };
+/** What Connect can take over: the party's controls, and shuffle and repeat. */
+export type ConnectControl = PartyControl | { kind: 'shuffle' } | { kind: 'repeat' };
 
 export interface PartyHooks {
   /** The user did something to playback, or the queue moved on by itself. */
@@ -215,7 +247,43 @@ let partyHooks: PartyHooks | null = null;
 export function setPartyHooks(hooks: PartyHooks | null): void {
   partyHooks = hooks;
 }
-const intent = () => partyHooks?.onIntent();
+/** Following someone else's room: what plays is their queue, not this listener's choices. */
+export const inParty = (): boolean => partyHooks?.inParty() ?? false;
+const intent = () => {
+  partyHooks?.onIntent();
+  connectHooks?.onIntent?.();
+};
+
+// ---- Connect's door (connect/connect.ts) --------------------------------------------
+//
+// While another of the person's devices is the one playing, this player's
+// play/pause, skips and seeks act on that device instead.
+
+export interface ConnectHooks {
+  /** True when another device took the control, so nothing happens here. */
+  intercept(control: ConnectControl): boolean;
+  /** The user did something to playback here. */
+  onIntent?(): void;
+  /** Music started here: true when it went to the device playing elsewhere. */
+  play?(tracks: Track[], startIndex: number, shuffle: boolean): boolean;
+  /** Play next / add to queue here: true when it went to the device playing elsewhere. */
+  queue?(tracks: Track[], next: boolean): boolean;
+  /** What another of the person's devices plays while this one controls it, for the system's media controls; null otherwise. */
+  remote?(): RemoteMedia | null;
+}
+
+export interface RemoteMedia {
+  title: string;
+  artist: string;
+  artworkUrl: string | null;
+  playing: boolean;
+  posSec: number;
+  durationSec: number | null;
+}
+let connectHooks: ConnectHooks | null = null;
+export function setConnectHooks(hooks: ConnectHooks | null): void {
+  connectHooks = hooks;
+}
 
 // ---- Store ------------------------------------------------------------------------
 
@@ -224,23 +292,97 @@ let loadToken = 0;
 /** Canonical positions of the queue before shuffle, for turning it off again. */
 let canonical: Map<string, number> | null = null;
 
+// ---- The queue, kept across reloads --------------------------------------------------
+
+const SESSION_KEY = 'opentune:session';
+/** Where the restored track was left, until it is played again. */
+let resumeSec = 0;
+/** The restored track's place, for the seek line before anything has loaded; while one loads, where it starts. */
+export const resumePosition = () => resumeSec;
+/**
+ * The track being loaded, until its stream is in the audio element: where it
+ * starts (seconds) and whether it plays then. Meanwhile the element still has
+ * the last track's time in it, which isn't this one's.
+ */
+let loading: { startSec: number; plays: boolean } | null = null;
+export const loadingTrack = () => loading;
+
+interface SavedSession {
+  queue: QueueEntry[];
+  index: number;
+  positionSec: number;
+}
+
+/**
+ * The queue and the place in the playing track as the last visit left them,
+ * loaded paused: Play picks up where the listener stopped instead of a blank player.
+ */
+function restoredSession(): Pick<PlayerState, 'queue' | 'index' | 'nowPlaying' | 'status'> {
+  const empty = { queue: [], index: -1, nowPlaying: null, status: 'idle' as const };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as SavedSession | null;
+    if (!saved || !Array.isArray(saved.queue)) return empty;
+    const queue = saved.queue.filter((e) => typeof e?.track?.videoId === 'string' && typeof e.entryId === 'string');
+    const entry = queue[saved.index];
+    if (!entry) return empty;
+    resumeSec = Number.isFinite(saved.positionSec) ? Math.max(0, saved.positionSec) : 0;
+    return { queue, index: saved.index, nowPlaying: hintOf(entry.track), status: 'paused' };
+  } catch {
+    return empty;
+  }
+}
+
+/** At most this many entries are kept: what played a long while ago isn't worth the storage. */
+const SAVED_QUEUE_LIMIT = 300;
+
+function saveSession() {
+  const { queue, index } = usePlayer.getState();
+  // Someone else's room isn't this listener's queue.
+  if (partyHooks?.inParty()) return;
+  try {
+    if (index < 0 || !queue.length) return localStorage.removeItem(SESSION_KEY);
+    const from = Math.max(0, Math.min(index - 50, queue.length - SAVED_QUEUE_LIMIT));
+    const audio = getAudio();
+    const positionSec = audio && usePlayer.getState().nowPlaying ? audio.currentTime : resumeSec;
+    const saved: SavedSession = { queue: queue.slice(from, from + SAVED_QUEUE_LIMIT), index: index - from, positionSec };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
+  } catch {
+    /* Full or blocked storage: the queue just isn't kept. */
+  }
+}
+
+let saveTimer = 0;
+function scheduleSave() {
+  if (saveTimer) return;
+  saveTimer = window.setTimeout(() => {
+    saveTimer = 0;
+    saveSession();
+  }, 1000);
+}
+
+const restored = restoredSession();
+
+/** A play() cut short by the next load (AbortError) is routine; anything else is worth a warning. */
+function playRefused(what: string, error: unknown): void {
+  if (error instanceof DOMException && error.name === 'AbortError') trackLog.d(`${what} interrupted by the next load`);
+  else trackLog.w(`${what} refused: ${String(error)}`);
+}
+
 export const usePlayer = create<PlayerState>()((set, get) => ({
   ...loadSettings(),
-  queue: [],
-  index: -1,
-  nowPlaying: null,
-  status: 'idle',
+  ...restored,
   error: null,
   deck: 0,
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
     if (partyHooks?.suggest([tracks[startIndex] ?? tracks[0]!], true)) return;
+    if (connectHooks?.play?.(tracks, startIndex, get().shuffle)) return;
     const { queue, index, shuffle } = get();
     const built = buildContextQueue(queue, index, tracks, startIndex, source);
     if (shuffle) {
       canonical = positions(built.timeline);
-      set({ queue: shuffledStartingOrder(built.timeline, built.startIndex) });
+      set({ queue: shuffledStartingOrder(built.timeline, built.startIndex, undefined, smartOrder) });
       void startAt(0);
     } else {
       canonical = null;
@@ -252,6 +394,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   playTrack(track, source) {
     if (partyHooks?.suggest([track], true)) return;
+    if (connectHooks?.play?.([track], 0, false)) return;
     const { queue, index } = get();
     canonical = null;
     set({ queue: buildOneOffQueue(queue, index, track, source) });
@@ -278,12 +421,14 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
   playNext(tracks, source = null) {
     if (partyHooks?.suggest(tracks, false)) return;
+    if (connectHooks?.queue?.(tracks, true)) return;
     insertUser(tracks, source, true);
     intent();
   },
 
   addToQueue(tracks, source = null) {
     if (partyHooks?.suggest(tracks, false)) return;
+    if (connectHooks?.queue?.(tracks, false)) return;
     insertUser(tracks, source, false);
     intent();
   },
@@ -324,15 +469,18 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   next() {
+    if (connectHooks?.intercept({ kind: 'next' })) return;
     if (partyHooks?.intercept({ kind: 'next' })) return;
     void advance(false).then(intent);
   },
 
   previous() {
+    if (connectHooks?.intercept({ kind: 'previous' })) return;
     if (partyHooks?.intercept({ kind: 'previous' })) return;
     const { index, queue, repeat } = get();
     const audio = getAudio();
-    if (audio && audio.currentTime > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
+    const pos = iframeDeck.isActive() ? iframeDeck.getCurrentTime() : (audio?.currentTime ?? 0);
+    if (pos > BACK_RESTARTS_AFTER_SEC) return get().seek(0);
     if (index > 0) void startAt(index - 1);
     else if (repeat === 'all' && queue.length > 1) void startAt(queue.length - 1);
     else return get().seek(0);
@@ -340,26 +488,22 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   togglePlay() {
+    if (connectHooks?.intercept({ kind: 'toggle' })) return;
+    const audio = getAudio();
     const { nowPlaying, status, index } = get();
     if (!nowPlaying) return;
     if (partyHooks?.intercept({ kind: 'toggle' })) return;
     if (iframeDeck.isActive()) {
-      if (iframeDeck.isPaused()) {
-        iframeDeck.play();
-        usePlayer.setState({ status: 'playing' });
-      } else {
-        iframeDeck.pause();
-        usePlayer.setState({ status: 'paused' });
-      }
+      if (iframeDeck.isPaused()) iframeDeck.play();
+      else iframeDeck.pause();
       intent();
       return;
     }
-    const audio = getAudio();
     if (!audio || status === 'error') {
       // A stopped or failed track starts again from where it was.
-      void startAt(index, { startSec: audio?.currentTime ?? 0 });
+      void startAt(index, { startSec: audio?.currentTime ?? resumeSec });
     } else if (audio.paused) {
-      void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+      void audio.play().catch((e: unknown) => playRefused('play()', e));
     } else {
       cancelCrossfade();
       audio.pause();
@@ -368,28 +512,38 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   seek(seconds) {
-    if (partyHooks?.intercept({ kind: 'seek', ms: seconds * 1000 })) return;
-    cancelCrossfade();
+    if (connectHooks?.intercept({ kind: 'seek', ms: seconds * 1000 })) return;
     if (iframeDeck.isActive()) {
+      if (partyHooks?.intercept({ kind: 'seek', ms: seconds * 1000 })) return;
       iframeDeck.seekTo(seconds);
-      updatePositionState();
       intent();
       return;
     }
     const audio = getAudio();
-    if (!audio) return;
+    if (!audio) {
+      // A restored track not started yet: Play starts it from here.
+      if (get().nowPlaying) resumeSec = Math.max(0, seconds);
+      return;
+    }
+    if (partyHooks?.intercept({ kind: 'seek', ms: seconds * 1000 })) return;
+    cancelCrossfade();
     audio.currentTime = Math.max(0, Math.min(seconds, audio.duration || seconds));
     updatePositionState();
     intent();
   },
 
   toggleShuffle() {
+    if (connectHooks?.intercept({ kind: 'shuffle' })) return;
     const { queue, index, shuffle } = get();
     const head = queue.slice(0, index + 1);
     const upcoming = queue.slice(index + 1);
     if (!shuffle) {
       canonical = positions(queue);
-      const order = shuffledUpcomingOrder(upcoming.map((e) => e.tier));
+      const order = shuffledUpcomingOrder(
+        upcoming.map((e) => e.tier),
+        undefined,
+        (indices) => smartOrder(indices.map((i) => ({ i, entry: upcoming[i]! }))).map((x) => x.i),
+      );
       set({ shuffle: true, queue: [...head, ...order.map((i) => upcoming[i]!)] });
     } else {
       // Back to the order the queue had, by section; tracks added since keep their place at the end.
@@ -406,6 +560,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   },
 
   cycleRepeat() {
+    if (connectHooks?.intercept({ kind: 'repeat' })) return;
     const repeat: RepeatMode = { off: 'all', all: 'one', one: 'off' }[get().repeat] as RepeatMode;
     set({ repeat });
     saveSettings(get());
@@ -443,13 +598,40 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     set({ crossfadeSec });
     saveSettings(get());
   },
+
+  setNormalize(normalize) {
+    set({ normalize });
+    applyVolumes();
+    saveSettings(get());
+  },
 }));
 
+// The queue is saved as it changes, and the place in the track every so often and on leaving.
+usePlayer.subscribe((state, before) => {
+  if (state.queue !== before.queue || state.index !== before.index) scheduleSave();
+});
+if (typeof window !== 'undefined') {
+  window.setInterval(() => {
+    if (usePlayer.getState().status === 'playing') saveSession();
+  }, 10_000);
+  window.addEventListener('pagehide', saveSession);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveSession());
+}
+
 // For browser-driven tests, next to __bcAudio.
-if (typeof window !== 'undefined' && import.meta.env.DEV) Object.assign(window, { __bcPlayer: usePlayer });
+if (import.meta.env.DEV) Object.assign(window, { __bcPlayer: usePlayer });
 
 function positions(queue: readonly QueueEntry[]): Map<string, number> {
   return new Map(queue.map((e, i) => [e.entryId, i]));
+}
+
+/**
+ * Shuffle's order (reco/queueEngine.ts shuffle): artists spread out, songs
+ * heard in the last few hours and songs usually skipped further back, songs
+ * played again and again a little sooner.
+ */
+export function smartOrder<T extends QueueEntry | { entry: QueueEntry }>(items: readonly T[], random: () => number = Math.random): T[] {
+  return engineShuffle(items, random, profileNow(), (x) => songOfEntry('entry' in x ? x.entry : x));
 }
 
 function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean) {
@@ -467,7 +649,6 @@ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean
 
 // ---- Loading and moving through the queue -------------------------------------------
 
-/** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
 let activeOfflineUrl: string | null = null;
 
 function revokeOfflineUrl() {
@@ -477,6 +658,7 @@ function revokeOfflineUrl() {
   }
 }
 
+/** Loads queue[at] into the deck in front and plays it. `auto` marks a move the player made on its own. */
 async function startAt(at: number, { startSec = 0, auto = false, autoplay = true } = {}): Promise<void> {
   const state = usePlayer.getState();
   const entry = state.queue[at];
@@ -484,6 +666,9 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
   cancelCrossfade();
   revokeOfflineUrl();
   const token = ++loadToken;
+  // Where this load starts; kept if it fails, so Try Again starts there too.
+  resumeSec = startSec;
+  loading = { startSec, plays: autoplay };
 
   usePlayer.setState({ index: at, nowPlaying: hintOf(entry.track), status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
@@ -504,6 +689,10 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
       deck.audio.playbackRate = useEqualizerStore.getState().speed;
       if (startSec > 0) deck.audio.currentTime = startSec;
       if (autoplay) await deck.audio.play();
+      resumeSec = 0;
+      loading = null;
+      deck.loudnessDb = null;
+      applyVolumes();
       applyTrack(
         {
           videoId: entry.track.videoId,
@@ -517,17 +706,18 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
         },
         entry.track,
       );
+      if (!autoplay) usePlayer.setState({ status: 'paused' });
       afterTrackStarted();
       return;
     }
 
-    if (!extensionReady()) {
+    if (!extensionReady() && !isTelegramSong(entry.track.videoId)) {
       iframeDeck.bindAudioElement(deck.audio);
       iframeDeck.setOnEnded(() => {
         void advance(true).then(intent);
       });
       iframeDeck.setOnError((err: unknown) => {
-        const code = (err as any)?.data ?? err;
+        const code = (err as { data?: unknown })?.data ?? err;
         trackLog.w(`YouTube IFrame deck error code: ${code}`);
         if (code === 150 || code === 101) {
           usePlayer.setState({
@@ -542,10 +732,9 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
       const eqState = useEqualizerStore.getState();
       iframeDeck.setPlaybackRate(eqState.speed);
       try {
-        if (deck.audio) deck.audio.playbackRate = eqState.speed;
+        deck.audio.playbackRate = eqState.speed;
       } catch {}
 
-      // Tier 1: Try JioSaavn 320 kbps first for native HTML5 audio with 10-band Web Audio Equalizer
       const addons = useAddons.getState();
       let playedDirect = false;
       if (addons.jioSaavn) {
@@ -561,6 +750,10 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
             deck.audio.playbackRate = eqState.speed;
             if (startSec > 0) deck.audio.currentTime = startSec;
             if (autoplay) await deck.audio.play();
+            resumeSec = 0;
+            loading = null;
+            deck.loudnessDb = null;
+            applyVolumes();
             applyTrack(
               {
                 videoId: entry.track.videoId,
@@ -577,14 +770,17 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
             playedDirect = true;
           }
         } catch {
-          // Fall through to YouTube IFrame player fallback
+          // Fall through to YouTube IFrame player fallback.
         }
       }
 
       if (!playedDirect && token === loadToken) {
-        // Tier 2: Universal YouTube IFrame Player (zero-install, zero-CORS worldwide playback)
         await iframeDeck.load(entry.track.videoId, { startSec, autoplay });
         if (token !== loadToken) return;
+        resumeSec = 0;
+        loading = null;
+        deck.loudnessDb = null;
+        applyVolumes();
         applyTrack(
           {
             videoId: entry.track.videoId,
@@ -592,7 +788,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
             author: artistNames(entry.track),
             durationSec: entry.track.durationSec ?? 0,
             thumbnails: [{ url: entry.track.thumbnail ?? '', width: 500, height: 500 }],
-            client: 'WEB' as any,
+            client: 'WEB',
             format: 'YouTube Web Audio Deck',
             loudnessDb: null,
           },
@@ -600,17 +796,19 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
         );
       }
     } else {
-      // Tier 3: Extension installed, use high-bitrate Opus MSE player
       iframeDeck.setActive(false);
       const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, hint: searchHintOf(entry.track) });
       if (token !== loadToken) return;
+      resumeSec = 0;
+      loading = null;
+      setLoudness(deck, track);
       applyTrack(track, entry.track);
     }
-
     if (!autoplay) usePlayer.setState({ status: 'paused' });
     afterTrackStarted();
   } catch (error) {
     if (token !== loadToken || (error instanceof Error && error.name === 'SupersededError')) return;
+    loading = null;
     const message = error instanceof Error ? error.message : String(error);
     usePlayer.setState({ status: 'error', error: message });
     // A track the player reached on its own that can't play is skipped, as on the phone.
@@ -643,10 +841,26 @@ function planNext(auto: boolean): NextPlan | null {
   return null;
 }
 
+/** The sleep timer's "end of this song": the song ends and nothing follows it. */
+let stopAfterCurrent: (() => void) | null = null;
+export function setStopAfterCurrent(onStopped: (() => void) | null): void {
+  stopAfterCurrent = onStopped;
+}
+
 async function advance(auto: boolean): Promise<void> {
+  if (auto && stopAfterCurrent) {
+    const stopped = stopAfterCurrent;
+    stopAfterCurrent = null;
+    usePlayer.setState({ status: 'paused' });
+    stopped();
+    return;
+  }
   let plan = planNext(auto);
   if (!plan && usePlayer.getState().autoplay) {
+    const token = loadToken;
     await refillAutoplay(true);
+    // Another song was started while the radio loaded: that one plays, nothing moves on from it.
+    if (token !== loadToken) return;
     plan = planNext(auto);
   }
   if (!plan) {
@@ -693,54 +907,103 @@ function afterTrackStarted() {
  * station arriving in one burst once the queue has run dry.
  */
 const MAX_QUEUED_AUTOPLAY = 10;
-let refilling: Promise<void> | null = null;
+/** The radio being loaded, and the track it is for. */
+let refilling: { seed: string; done: Promise<void> } | null = null;
 /** The track the last top-up was seeded from, so one track isn't asked about twice. */
 let autoplaySeed: string | null = null;
 /** Seeds that gave nothing new, so the same empty radio isn't asked for again. */
 const exhaustedSeeds = new Set<string>();
+
+const queuedAutoplay = (queue: readonly QueueEntry[], index: number) => queue.slice(index + 1).filter((e) => e.tier === 'autoplay').length;
 
 function refillAutoplay(force = false): Promise<void> {
   const { autoplay, repeat, queue, index } = usePlayer.getState();
   if (!autoplay || repeat !== 'off' || index < 0) return Promise.resolve();
   // A guest plays the host's queue; the host's AutoPlay fills it for everyone.
   if (partyHooks?.inParty()) return Promise.resolve();
-  const needed = MAX_QUEUED_AUTOPLAY - queue.slice(index + 1).filter((e) => e.tier === 'autoplay').length;
-  if (needed <= 0) return Promise.resolve();
+  if (MAX_QUEUED_AUTOPLAY - queuedAutoplay(queue, index) <= 0) return Promise.resolve();
   // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
   const seed = queue[index]?.track;
-  if (!seed || exhaustedSeeds.has(seed.videoId)) return Promise.resolve();
+  // A song from the listener's Telegram chats has no YouTube radio to start.
+  if (!seed || exhaustedSeeds.has(seed.videoId) || isTelegramSong(seed.videoId)) return Promise.resolve();
+  if (refilling?.seed === seed.videoId) return refilling.done;
   if (!force && autoplaySeed === seed.videoId) return Promise.resolve();
   autoplaySeed = seed.videoId;
-  refilling ??= (async () => {
+  // What the listener let play this session leads over what they skipped: after two of
+  // AutoPlay's songs skipped in a row, the radio comes from the last song they played
+  // through instead (reco/queueEngine.ts seeds).
+  const leader = seeds(queue.slice(0, index + 1).map(songOfEntry), ListeningSession.snapshot(), () => true)[0];
+  const radioSeed = leader && !exhaustedSeeds.has(leader.videoId) && !isTelegramSong(leader.videoId) ? { videoId: leader.videoId, title: leader.title } : seed;
+  // A radio still loading for an earlier track doesn't hold this one up: its answer is
+  // dropped when it comes (the track moved on), and this track asks for its own now.
+  const run = { seed: seed.videoId, done: Promise.resolve() };
+  run.done = (async () => {
     try {
       const { fetchRadio } = await import('@/data/music/api');
-      const candidates = await fetchRadio(seed.videoId);
+      const candidates = await fetchRadio(radioSeed.videoId);
       const current = usePlayer.getState();
-      const extra = extendStation(
+      // Still on the same track? One that moved on has its own top-up.
+      if (current.queue[current.index]?.track.videoId !== seed.videoId || !current.autoplay || current.repeat !== 'off' || partyHooks?.inParty()) {
+        if (autoplaySeed === seed.videoId) autoplaySeed = null;
+        return;
+      }
+      // Counted on the queue as it is now: it may have changed while the radio loaded.
+      const needed = MAX_QUEUED_AUTOPLAY - queuedAutoplay(current.queue, current.index);
+      if (needed <= 0) return;
+      // Everything usable from the radio (nothing queued already, artists capped), then put
+      // in the order this listener most likely plays through (learned in this browser from
+      // their listens, likes, playlists and this session), spaced by artist and album.
+      const usable = extendStation(
         current.queue.map((e) => e.track),
         candidates,
-        needed,
+        Infinity,
       );
-      if (!extra.length) {
-        exhaustedSeeds.add(seed.videoId);
+      if (!usable.length) {
+        exhaustedSeeds.add(radioSeed.videoId);
         return;
       }
-      const source: QueueSource = { title: `${seed.title} Radio`, type: 'radio', id: `RDAMVM${seed.videoId}` };
-      // Still on the same track? One that moved on gets its own top-up.
-      if (current.queue[current.index]?.track.videoId !== seed.videoId || !current.autoplay) {
-        autoplaySeed = null;
-        return;
-      }
+      const videos = new Set(candidates.filter((c) => c.isVideo).map((c) => c.track.videoId));
+      const byId = new Map(usable.map((t) => [t.videoId, t]));
+      const ranked = upNext(
+        usable.map((t) => songOfTrack(t, 'autoplay', null, videos.has(t.videoId))),
+        tasteNow(),
+        current.queue.slice(-ARTIST_GAP).map(songOfEntry),
+      );
+      const extra = ranked.slice(0, needed).map((s) => byId.get(s.videoId)!);
+      const source: QueueSource = { title: `${radioSeed.title} Radio`, type: 'radio', id: `RDAMVM${radioSeed.videoId}` };
       usePlayer.setState({ queue: [...current.queue, ...extra.map((t) => asEntry(t, 'autoplay', source))] });
-      trackLog.i(`AutoPlay added ${extra.length} tracks from ${seed.title}'s radio`, seed.videoId);
+      trackLog.i(`AutoPlay added ${extra.length} tracks from ${radioSeed.title}'s radio`, radioSeed.videoId);
     } catch (error) {
       trackLog.w(`AutoPlay couldn't load the radio: ${String(error)}`, seed.videoId);
-      autoplaySeed = null;
+      if (autoplaySeed === seed.videoId) autoplaySeed = null;
     } finally {
-      refilling = null;
+      if (refilling === run) refilling = null;
     }
   })();
-  return refilling;
+  refilling = run;
+  return run.done;
+}
+
+/**
+ * After a skip, AutoPlay's songs still to come put back in order with it taken
+ * in (reco/queueEngine.ts steer). The next song stays: it may be loading or
+ * fading in already. Not under shuffle or repeat-one, nor in someone else's room.
+ */
+export function steerAfterSkip(): void {
+  const { queue, index, shuffle, repeat } = usePlayer.getState();
+  if (shuffle || repeat === 'one' || index < 0 || partyHooks?.inParty()) return;
+  const from = index + 2;
+  const tail = queue.slice(from);
+  if (tail.filter((e) => e.tier === 'autoplay').length < 2) return;
+  const order = steer(tail.map(songOfEntry), tasteNow(), queue.slice(0, from).slice(-ARTIST_GAP).map(songOfEntry));
+  if (!order) return;
+  // The queue's own entries go back in the new order, so each keeps its id.
+  const byId = new Map<string, QueueEntry[]>();
+  for (const e of tail) byId.set(e.track.videoId, [...(byId.get(e.track.videoId) ?? []), e]);
+  const moved = order.map((s) => byId.get(s.videoId)?.shift()).filter((e): e is QueueEntry => !!e);
+  if (moved.length !== tail.length) return;
+  usePlayer.setState({ queue: [...queue.slice(0, from), ...moved] });
+  trackLog.d('AutoPlay reordered after a skip');
 }
 
 // ---- Crossfade ----------------------------------------------------------------------
@@ -773,7 +1036,7 @@ function cancelCrossfade() {
 /** Called as the track in front plays: within the crossfade length of its end, start the next one underneath. */
 function maybeCrossfade() {
   const state = usePlayer.getState();
-  if (!decks || fade || !state.crossfadeSec || state.status !== 'playing') return;
+  if (!decks || fade || !state.crossfadeSec || state.status !== 'playing' || stopAfterCurrent) return;
   if (iframeDeck.isActive() || !extensionReady()) return;
   const front = decks[active]!;
   const remaining = front.audio.duration - front.audio.currentTime;
@@ -789,16 +1052,34 @@ function maybeCrossfade() {
   applyVolumes();
   trackLog.i(`crossfading into the next track over ${Math.round(remaining)}s`, entry.track.videoId);
 
+  /** The fade is given up: whatever comes next then starts when this one ends (or fades in, if there is still time). */
+  const giveUp = () => {
+    fade = null;
+    back.gain = 1;
+    void back.engine.stop().catch(() => {});
+    applyVolumes();
+    // If the track in front already ended while this loaded, move on now.
+    if (front.audio.ended) void advance(true);
+  };
+
   back.engine
     .load(entry.track.videoId, { autoplay: true, hint: searchHintOf(entry.track) })
     .then((track) => {
       if (!fade || fade.token !== token || !decks) return;
+      // The queue may have changed while the track loaded (a song queued or removed, shuffle,
+      // AutoPlay's top-up): fade only into what still comes next, in the queue as it is now.
+      const now = planNext(true);
+      if (now?.kind !== 'index' || now.queue[now.index]?.entryId !== entry.entryId) {
+        trackLog.i('the queue changed while the next track loaded; not fading into it', entry.track.videoId);
+        return giveUp();
+      }
       fade.pending = false;
       const from = front;
       const to = back;
       // The new track is the one playing now, as far as everything else knows.
       active = 1 - active;
-      usePlayer.setState((s) => ({ queue: plan.queue, index: plan.index, deck: s.deck + 1, status: 'playing' }));
+      usePlayer.setState((s) => ({ queue: now.queue, index: now.index, deck: s.deck + 1, status: 'playing' }));
+      setLoudness(to, track);
       applyTrack(track, entry.track);
       afterTrackStarted();
 
@@ -825,12 +1106,7 @@ function maybeCrossfade() {
     .catch((error: unknown) => {
       if (!fade || fade.token !== token) return;
       trackLog.w(`crossfade load failed: ${String(error)}; the next track starts when this one ends`, entry.track.videoId);
-      fade = null;
-      back.gain = 1;
-      void back.engine.stop().catch(() => {});
-      applyVolumes();
-      // If the track in front already ended while this loaded, move on now.
-      if (front.audio.ended) void advance(true);
+      giveUp();
     });
 }
 
@@ -898,14 +1174,12 @@ function bindElement(deck: Deck, n: number) {
     void import('@/playback/dsp').then((m) => m.ensureAudioContextRunning());
     const desiredRate = useEqualizerStore.getState().speed;
     try {
-      if (Math.abs(element.playbackRate - desiredRate) > 0.01) {
-        element.playbackRate = desiredRate;
-      }
+      if (Math.abs(element.playbackRate - desiredRate) > 0.01) element.playbackRate = desiredRate;
     } catch {}
-    if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+    if (inFront() && !connectHooks?.remote?.() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
   });
   element.addEventListener('pause', () => {
-    if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    if (inFront() && !connectHooks?.remote?.() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
   });
   element.addEventListener('error', () => {
     if (!inFront() || iframeDeck.isActive()) return;
@@ -918,9 +1192,7 @@ function bindElement(deck: Deck, n: number) {
 
 if (typeof window !== 'undefined') {
   useEqualizerStore.subscribe((state) => {
-    if (iframeDeck.isActive()) {
-      iframeDeck.setPlaybackRate(state.speed);
-    }
+    if (iframeDeck.isActive()) iframeDeck.setPlaybackRate(state.speed);
     for (const d of decks ?? []) {
       if (d.audio && Math.abs(d.audio.playbackRate - state.speed) > 0.01) {
         try {
@@ -935,20 +1207,52 @@ if (typeof window !== 'undefined') {
 
 let handlersBound = false;
 
+/**
+ * The system's media controls (Windows' media flyout, a keyboard's media
+ * keys) say again what plays: the device playing elsewhere while this one
+ * controls it, otherwise this player's song.
+ */
+export function refreshMediaSession(): void {
+  updateMediaSession(usePlayer.getState().nowPlaying);
+  if (!('mediaSession' in navigator) || connectHooks?.remote?.()) return;
+  const audio = getAudio();
+  navigator.mediaSession.playbackState = audio && !audio.paused ? 'playing' : audio ? 'paused' : 'none';
+  updatePositionState();
+}
+
+function showRemoteMedia(session: MediaSession, far: RemoteMedia) {
+  session.metadata = new MediaMetadata({
+    title: far.title,
+    artist: far.artist,
+    artwork: far.artworkUrl ? [96, 256, 512].map((px) => ({ src: artworkAtPixels(far.artworkUrl!, px), sizes: `${px}x${px}` })) : [],
+  });
+  session.playbackState = far.playing ? 'playing' : 'paused';
+  if (far.durationSec && far.durationSec > 0) {
+    try {
+      session.setPositionState({ duration: far.durationSec, playbackRate: 1, position: Math.min(Math.max(far.posSec, 0), far.durationSec) });
+    } catch {
+      // A position just past the end; the next report corrects it.
+    }
+  }
+}
+
 function updateMediaSession(track: NowPlaying | null) {
   if (!('mediaSession' in navigator)) return;
   const session = navigator.mediaSession;
-  if (!track) {
+  const far = connectHooks?.remote?.();
+  if (far) showRemoteMedia(session, far);
+  else if (!track) {
     session.metadata = null;
     return;
+  } else {
+    session.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      artwork: track.artworkUrl
+        ? [96, 256, 512].map((px) => ({ src: artworkAtPixels(track.artworkUrl!, px), sizes: `${px}x${px}` }))
+        : [],
+    });
   }
-  session.metadata = new MediaMetadata({
-    title: track.title,
-    artist: track.artist,
-    artwork: track.artworkUrl
-      ? [96, 256, 512].map((px) => ({ src: artworkAtPixels(track.artworkUrl!, px), sizes: `${px}x${px}` }))
-      : [],
-  });
 
   if (handlersBound) return;
   handlersBound = true;
@@ -960,20 +1264,27 @@ function updateMediaSession(track: NowPlaying | null) {
     }
   };
   const player = () => usePlayer.getState();
-  // Through the store, so a party hears about them like any other press.
-  handle('play', () => getAudio()?.paused && player().togglePlay());
-  handle('pause', () => getAudio()?.paused === false && player().togglePlay());
+  // Through the store, so a party hears about them like any other press, and
+  // the device playing elsewhere (Connect) gets them while this one controls it.
+  const playing = () => {
+    const far = connectHooks?.remote?.();
+    return far ? far.playing : getAudio()?.paused === false;
+  };
+  const position = () => connectHooks?.remote?.()?.posSec ?? getAudio()?.currentTime ?? 0;
+  handle('play', () => !playing() && player().togglePlay());
+  handle('pause', () => playing() && player().togglePlay());
   handle('seekto', (details) => {
     if (details.seekTime !== undefined) player().seek(details.seekTime);
   });
-  handle('seekbackward', (details) => player().seek((getAudio()?.currentTime ?? 0) - (details.seekOffset ?? 10)));
-  handle('seekforward', (details) => player().seek((getAudio()?.currentTime ?? 0) + (details.seekOffset ?? 10)));
+  handle('seekbackward', (details) => player().seek(position() - (details.seekOffset ?? 10)));
+  handle('seekforward', (details) => player().seek(position() + (details.seekOffset ?? 10)));
   handle('previoustrack', () => player().previous());
   handle('nexttrack', () => player().next());
 }
 
 function updatePositionState() {
   const audio = getAudio();
+  if (connectHooks?.remote?.()) return;
   if (!audio || !('mediaSession' in navigator) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
   try {
     navigator.mediaSession.setPositionState({
@@ -992,22 +1303,18 @@ const PARTY_SOURCE: QueueSource = { title: 'Listen Together', type: 'queue' };
 
 export const partyPlayer = {
   /** Puts the party's running order on the player at [index], at [startSec]; starts it only when [play]. */
-  load(tracks: Track[], tiers: ('user' | 'autoplay')[], index: number, startSec: number, play: boolean): Promise<void> {
+  load(tracks: Track[], tiers: ('user' | 'autoplay')[], index: number, startSec: number, play: boolean, source: QueueSource = PARTY_SOURCE): Promise<void> {
     canonical = null;
-    usePlayer.setState({ queue: tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', PARTY_SOURCE)) });
+    usePlayer.setState({ queue: tracks.map((t, i) => asEntry(t, tiers[i] ?? 'user', source)) });
     return startAt(index, { startSec, autoplay: play });
   },
   play(): void {
-    if (iframeDeck.isActive()) {
-      iframeDeck.play();
-    }
+    if (iframeDeck.isActive()) iframeDeck.play();
     const audio = getAudio();
-    if (audio?.paused) void audio.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+    if (audio?.paused) void audio.play().catch((e: unknown) => playRefused('party play()', e));
   },
   pause(): void {
-    if (iframeDeck.isActive()) {
-      iframeDeck.pause();
-    }
+    if (iframeDeck.isActive()) iframeDeck.pause();
     const audio = getAudio();
     if (audio && !audio.paused) {
       cancelCrossfade();
@@ -1020,16 +1327,12 @@ export const partyPlayer = {
       cancelCrossfade();
       audio.currentTime = Math.max(0, seconds);
     }
-    if (iframeDeck.isActive()) {
-      iframeDeck.seekTo(seconds);
-    }
+    if (iframeDeck.isActive()) iframeDeck.seekTo(seconds);
     updatePositionState();
   },
   /** The playback speed, for nudging a guest back into step without a seek; 1 is normal. */
   setRate(rate: number): void {
-    if (iframeDeck.isActive()) {
-      iframeDeck.setPlaybackRate(rate);
-    }
+    if (iframeDeck.isActive()) iframeDeck.setPlaybackRate(rate);
     const audio = getAudio();
     if (audio && Math.abs(audio.playbackRate - rate) > 0.001) audio.playbackRate = rate;
   },

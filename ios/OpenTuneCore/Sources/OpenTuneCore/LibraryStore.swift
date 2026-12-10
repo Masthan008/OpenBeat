@@ -1,9 +1,17 @@
 import Foundation
 
-/** One listen: a song that played long enough to count. */
+/** One listen: a song that played long enough to count, or one skipped (see [LibraryStore.skips]). */
 public struct PlayRecord: Codable, Hashable, Sendable {
     public var song: Song
     public var playedAt: Date
+    /** How long it was listened to; nil for a listen from before this was kept. */
+    public var listenedMs: Int64?
+
+    public init(song: Song, playedAt: Date, listenedMs: Int64? = nil) {
+        self.song = song
+        self.playedAt = playedAt
+        self.listenedMs = listenedMs
+    }
 }
 
 /** A playlist made on the phone. */
@@ -72,6 +80,7 @@ public final class LibraryStore: @unchecked Sendable {
         var saved: [SavedCollection] = []
         var downloads: [DownloadedSong] = []
         var searches: [String] = []
+        var skips: [PlayRecord] = []
 
         init() {}
 
@@ -84,6 +93,7 @@ public final class LibraryStore: @unchecked Sendable {
             saved = try c.decodeIfPresent([SavedCollection].self, forKey: .saved) ?? []
             downloads = try c.decodeIfPresent([DownloadedSong].self, forKey: .downloads) ?? []
             searches = try c.decodeIfPresent([String].self, forKey: .searches) ?? []
+            skips = try c.decodeIfPresent([PlayRecord].self, forKey: .skips) ?? []
         }
     }
 
@@ -95,47 +105,24 @@ public final class LibraryStore: @unchecked Sendable {
     public static let historyLimit = 500
     /** How many recent searches are kept. */
     public static let searchLimit = 20
+    /** How many skips are kept. */
+    public static let skipLimit = 300
 
     /** Where downloaded songs' files are kept. */
     public let downloadsFolder: URL
-    /** Cached lyrics JSON per videoId for offline playback. */
-    public let lyricsFolder: URL
 
     public init(directory: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("library.json")
         downloadsFolder = directory.appendingPathComponent("Downloads", isDirectory: true)
-        lyricsFolder = directory.appendingPathComponent("Lyrics", isDirectory: true)
         try? FileManager.default.createDirectory(at: downloadsFolder, withIntermediateDirectories: true)
-        try? FileManager.default.createDirectory(at: lyricsFolder, withIntermediateDirectories: true)
         // Finish queued writes from an earlier instance before reading the same library.
         Self.ioQueue.sync {}
-        if let data = try? Data(contentsOf: file) {
-            if let d = try? JSONDecoder().decode(Document.self, from: data) {
-                doc = d
-            } else {
-                // Preserve corrupt library file for recovery instead of silently overwriting it.
-                let backup = directory.appendingPathComponent("library.corrupt.\(Int(Date().timeIntervalSince1970)).json")
-                try? FileManager.default.copyItem(at: file, to: backup)
-                doc = Document()
-            }
+        if let data = try? Data(contentsOf: file), let d = try? JSONDecoder().decode(Document.self, from: data) {
+            doc = d
         } else {
             doc = Document()
         }
-    }
-
-    public func saveLyrics(_ lyrics: Lyrics, for videoId: String) {
-        let dest = lyricsFolder.appendingPathComponent("\(videoId).json")
-        Self.ioQueue.async {
-            guard let data = try? JSONEncoder().encode(lyrics) else { return }
-            try? data.write(to: dest, options: .atomic)
-        }
-    }
-
-    public func cachedLyrics(for videoId: String) -> Lyrics? {
-        let src = lyricsFolder.appendingPathComponent("\(videoId).json")
-        guard let data = try? Data(contentsOf: src) else { return nil }
-        return try? JSONDecoder().decode(Lyrics.self, from: data)
     }
 
     public var liked: [Song] { queue.sync { doc.liked } }
@@ -172,6 +159,37 @@ public final class LibraryStore: @unchecked Sendable {
         }
     }
 
+    /**
+     * Songs skipped in their first seconds, newest first: kept apart from
+     * history so they don't show there, for the queue's choices (a song skipped
+     * each time is one to play less).
+     */
+    public var skips: [PlayRecord] { queue.sync { doc.skips } }
+
+    /** History and skips together, newest first: every listen the recommendations learn from. */
+    public var listens: [PlayRecord] {
+        queue.sync { (doc.history + doc.skips).sorted { $0.playedAt > $1.playedAt } }
+    }
+
+    /**
+     * A listen of [song] that began at [startedAt] ended after [listenedMs]: the
+     * history's record of it, when it played long enough to have one, keeps how
+     * long; a skip under [skipUnderMs] is kept in [skips] instead.
+     */
+    public func finishListen(_ song: Song, startedAt: Date, listenedMs: Int64, skipUnderMs: Int64 = 30_000, at date: Date = Date()) {
+        queue.sync {
+            if let i = doc.history.firstIndex(where: { $0.song.videoId == song.videoId && $0.playedAt >= startedAt }) {
+                doc.history[i].listenedMs = listenedMs
+            } else if listenedMs >= 1_000, listenedMs < skipUnderMs {
+                doc.skips.insert(PlayRecord(song: song, playedAt: date, listenedMs: listenedMs), at: 0)
+                if doc.skips.count > Self.skipLimit { doc.skips.removeLast(doc.skips.count - Self.skipLimit) }
+            } else {
+                return
+            }
+            save()
+        }
+    }
+
     /** Recent distinct songs, newest first. */
     public func recentSongs(limit: Int = 20) -> [Song] {
         var seen = Set<String>()
@@ -181,6 +199,7 @@ public final class LibraryStore: @unchecked Sendable {
     public func clearHistory() {
         queue.sync {
             doc.history = []
+            doc.skips = []
             save()
         }
     }
@@ -222,6 +241,14 @@ public final class LibraryStore: @unchecked Sendable {
             added = true
         }
         return added
+    }
+
+    /** Adds each of [songs] not there yet, in order, with one write. */
+    public func addAllToPlaylist(_ id: String, _ songs: [Song]) {
+        editPlaylist(id) { p in
+            var seen = Set(p.songs.map(\.videoId))
+            p.songs += songs.filter { seen.insert($0.videoId).inserted }
+        }
     }
 
     public func removeFromPlaylist(_ id: String, videoId: String) {

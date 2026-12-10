@@ -45,16 +45,18 @@ class TvPlayerTest {
             val input = LocalInputModeManager.current
             LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
             OpenTuneTheme(ThemeSettings(mode = ThemeMode.DARK, dynamicColor = false)) {
-                Surface(Modifier.fillMaxSize()) {
-                    LandscapePlayer(
-                        PlayerUiState(song, false, false, true, false, 0, 180_000,
-                            LyricsState.NotFound, listOf(song), 0, emptyList(), SoundSettings(), ThemeSettings(),
-                            InterfaceSettings(reduceAnimation = true, lyricsPreview = false)),
-                        position = { 30_000 }, lyricsPosition = { 30_000 },
-                        actions = PlayerActions({ plays++ }, {}, {}, {}, {}, { seeks = it }, {}, {}, {}),
-                        liked = false, device = "Living room TV", onLike = {}, onMore = {}, onSignal = {},
-                        onLyrics = { lyrics++ }, onQueue = { queue++ }, showLines = false,
-                    )
+                androidx.compose.runtime.CompositionLocalProvider(LocalIsTv provides true) {
+                    Surface(Modifier.fillMaxSize()) {
+                        LandscapePlayer(
+                            PlayerUiState(song, false, false, false, true, false, 0, 180_000,
+                                LyricsState.NotFound, listOf(song), 0, emptyList(), SoundSettings(), ThemeSettings(),
+                                InterfaceSettings(reduceAnimation = true, lyricsPreview = false)),
+                            position = { 30_000 }, lyricsPosition = { 30_000 },
+                            actions = PlayerActions({ plays++ }, {}, {}, {}, {}, { seeks = it }, {}, {}, {}),
+                            liked = false, device = "Living room TV", onLike = {}, onMore = {}, onSignal = {},
+                            onLyrics = { lyrics++ }, onQueue = { queue++ }, showLines = false,
+                        )
+                    }
                 }
             }
         }

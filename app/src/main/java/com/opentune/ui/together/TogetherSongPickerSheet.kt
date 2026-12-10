@@ -48,9 +48,11 @@ import com.opentune.data.library.LibraryStore
 import com.opentune.data.model.Song
 import com.opentune.data.together.Member
 import com.opentune.data.together.Together
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.FloatingCard
-import com.opentune.ui.player.PlayerIcons
+import com.opentune.ui.theme.AppIcons
 import kotlinx.coroutines.delay
 
 @Composable
@@ -125,7 +127,7 @@ internal fun TogetherSongPickerSheet(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    PlayerIcons.Sparkle,
+                    ImageVector.vectorResource(AppIcons.AutoAwesome),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp),
@@ -201,7 +203,7 @@ internal fun TogetherSongPickerSheet(
                         }
                         Spacer(Modifier.width(8.dp))
                         Icon(
-                            PlayerIcons.Sparkle,
+                            ImageVector.vectorResource(AppIcons.AutoAwesome),
                             contentDescription = "Suggest",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),
