@@ -43,12 +43,15 @@ import okhttp3.Request
  * such limit, and the APK's address is built from the release's file names.
  */
 object UpdateCheck {
-    private const val LATEST = "https://api.github.com/repos/Masthan008/OpenBeat/releases/latest"
+    private const val RELEASES_API = "https://api.github.com/repos/Masthan008/OpenBeat/releases?per_page=20"
+    private const val SITE_LIST = "https://openbeat-site.vercel.app/releases.json"
     private const val LATEST_PAGE = "https://github.com/Masthan008/OpenBeat/releases/latest"
     private const val DOWNLOADS = "https://github.com/Masthan008/OpenBeat/releases/download"
     const val RELEASES_PAGE = "https://github.com/Masthan008/OpenBeat/releases"
     /** How often the automatic check goes online, at most. */
-    private const val AUTO_EVERY_MS = 6L * 60 * 60 * 1000
+    private const val AUTO_EVERY_MS = 2L * 60 * 60 * 1000
+    /** Minimum gap between background worker online checks. */
+    private const val WORKER_EVERY_MS = 60L * 60 * 1000
     /**
      * How often it goes online while a found release is waiting: on a day
      * with several releases, the one offered should be the newest, not the
@@ -58,6 +61,7 @@ object UpdateCheck {
     /** The processors releases carry their own APK for; anything else gets the universal one. */
     private val BUILT_FOR = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     private val TAG_IN_URL = Regex("""/releases/tag/v?([0-9][0-9A-Za-z.\-]*)$""")
+    private val NON_PHONE_SUFFIX = Regex("""-(?:android-tv|tv|ios|wear|watch|desktop)(?:$|[.\-])""", RegexOption.IGNORE_CASE)
 
     /** One file attached to a release. */
     data class Asset(val name: String, val url: String, val bytes: Long)
@@ -81,28 +85,36 @@ object UpdateCheck {
 
     suspend fun check(): Result = withContext(Dispatchers.IO) {
         val abis = Build.SUPPORTED_ABIS.toList()
-        val viaApi = runCatching {
-            Http.client.newCall(
-                Request.Builder().url(LATEST).header("Accept", "application/vnd.github+json").build(),
-            ).execute().use { r ->
-                if (r.code == 404) return@use Result.NoReleases
-                if (!r.isSuccessful) return@use Result.Failed("GitHub answered ${r.code}")
-                val release = parse(Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject, abis)
-                    ?: return@use Result.NoReleases
-                compare(release)
-            }
-        }.getOrElse { Result.Failed(it.message ?: "No connection") }
+        val viaApi = checkReleaseList(RELEASES_API, abis)
         if (viaApi !is Result.Failed) return@withContext viaApi
-        // The API said no (usually its hourly limit); the release page's redirect has none.
-        Log.w(TAG, "Release API failed (${viaApi.reason}); reading the releases page")
+        // GitHub's API often rate-limits mobile IPs; fall back to the rate-limit-free site list first.
+        Log.w(TAG, "Release API failed (${viaApi.reason}); reading releases.json")
+        val viaSite = checkReleaseList(SITE_LIST, abis)
+        if (viaSite !is Result.Failed) return@withContext viaSite
+        Log.w(TAG, "Site releases failed (${viaSite.reason}); reading the releases page")
         runCatching {
             Http.client.newCall(Request.Builder().url(LATEST_PAGE).build()).execute().use { r ->
                 if (!r.isSuccessful) return@use Result.Failed("GitHub answered ${r.code}")
-                val release = fromPage(r.request.url.toString(), abis) ?: return@use Result.NoReleases
+                val release = fromPage(r.request.url.toString(), abis)
+                    ?.takeIf { isPhoneTag(it.version) }
+                    ?: return@use viaApi
                 compare(release)
             }
         }.getOrElse { viaApi }
     }
+
+    private fun checkReleaseList(url: String, abis: List<String>): Result = runCatching {
+        Http.client.newCall(
+            Request.Builder().url(url).header("Accept", "application/vnd.github+json").build(),
+        ).execute().use { r ->
+            if (r.code == 404) return@use Result.NoReleases
+            if (!r.isSuccessful) return@use Result.Failed("GitHub answered ${r.code}")
+            val list = Json.parseToJsonElement(r.body?.string().orEmpty()) as? JsonArray
+                ?: return@use Result.Failed("Unexpected releases payload")
+            val release = pickLatestPhoneRelease(list, abis) ?: return@use Result.NoReleases
+            compare(release)
+        }
+    }.getOrElse { Result.Failed(it.message ?: "No connection") }
 
     private fun compare(release: Release): Result =
         if (isNewer(release.version, BuildConfig.VERSION_NAME)) Result.Newer(release) else Result.UpToDate
@@ -118,7 +130,9 @@ object UpdateCheck {
     fun init(context: Context) {
         val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
         val known = found(prefs)
-        if (known != null && !isNewer(known.version, BuildConfig.VERSION_NAME)) prefs.edit { remove(K_FOUND) }
+        if (known == null || !isNewer(known.version, BuildConfig.VERSION_NAME)) {
+            if (prefs.contains(K_FOUND)) prefs.edit { remove(K_FOUND) }
+        }
         _pending.value = known?.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) }
         Updater.clearInstalled(context)
     }
@@ -223,52 +237,65 @@ object UpdateCheck {
     private fun found(prefs: android.content.SharedPreferences): Release? {
         val f = prefs.getString(K_FOUND, null)?.split(SEP) ?: return null
         if (f.size < 7) return null
+        val version = f[0]
+        val apk = if (f[3].isNotEmpty() && f[4].isNotEmpty()) Asset(f[3], f[4], f[5].toLongOrNull() ?: 0) else null
+        if (!isPhoneTag(version) || apk == null) return null
         return Release(
-            version = f[0],
+            version = version,
             page = f[1],
             notes = f[2],
-            apk = if (f[3].isNotEmpty() && f[4].isNotEmpty()) Asset(f[3], f[4], f[5].toLongOrNull() ?: 0) else null,
+            apk = apk,
             sums = f[6].takeIf { it.isNotEmpty() }?.let { Asset("SHA256SUMS.txt", it, 0) },
         )
     }
 
     /** Joins a remembered release's fields; not a character release notes contain. */
     private const val SEP = "\u001F"
+    private const val WORK_VERSION = 2
 
-    /** Background checks, twice a day while automatic checks are on. */
+    /** Background checks, four times a day while automatic checks are on. */
     fun schedule(context: Context) {
         val work = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
         if (!com.opentune.data.settings.AppSettings.ui.value.checkForUpdates) {
             work.cancelUniqueWork(WORK)
             return
         }
-        val request = PeriodicWorkRequestBuilder<Worker>(12, TimeUnit.HOURS)
+        val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        val upgraded = prefs.getInt("workVer", 1) < WORK_VERSION
+        val policy = if (upgraded) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP
+        val request = PeriodicWorkRequestBuilder<Worker>(6, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInitialDelay(2, TimeUnit.HOURS)
+            .setInitialDelay(15, TimeUnit.MINUTES)
             .build()
-        work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+        work.enqueueUniquePeriodicWork(WORK, policy, request)
+        if (upgraded) prefs.edit { putInt("workVer", WORK_VERSION) }
     }
 
     private const val WORK = "update-check"
     private const val CHANNEL = "updates"
 
-    /** Checks in the background and, when there's a new version, says so in a notification. */
+    /** Checks in the background and, when there's a new phone release, says so in a notification. */
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): androidx.work.ListenableWorker.Result {
             if (!com.opentune.data.settings.AppSettings.ui.value.checkForUpdates) return androidx.work.ListenableWorker.Result.success()
             val prefs = applicationContext.getSharedPreferences("updates", Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong("checkedAt", 0) >= WORKER_EVERY_MS) {
+                checkNow(applicationContext)
+            }
+            val release = found(prefs)?.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) && it.apk != null }
+                ?: return androidx.work.ListenableWorker.Result.success()
+            if (prefs.getString("skipped", null) == release.version) return androidx.work.ListenableWorker.Result.success()
             val before = prefs.getString("notified", null)
-            val release = checkIfDue(applicationContext) ?: return androidx.work.ListenableWorker.Result.success()
-            if (release.version != before) {
-                notify(applicationContext, release)
+            if (release.version != before && notify(applicationContext, release)) {
                 prefs.edit { putString("notified", release.version) }
             }
             return androidx.work.ListenableWorker.Result.success()
         }
     }
 
-    private fun notify(context: Context, release: Release) {
-        if (!com.opentune.data.releases.NewReleases.canNotify(context)) return
+    private fun notify(context: Context, release: Release): Boolean {
+        if (!com.opentune.data.releases.NewReleases.canNotify(context)) return false
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, com.opentune.i18n.Tr.t("App updates"), NotificationManager.IMPORTANCE_DEFAULT))
@@ -286,11 +313,36 @@ object UpdateCheck {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        try {
+        return try {
             NotificationManagerCompat.from(context).notify(CHANNEL.hashCode(), notification)
+            true
         } catch (e: SecurityException) {
             Log.w(TAG, "Not allowed to notify", e)
+            false
         }
+    }
+
+    internal fun isPhoneTag(version: String): Boolean {
+        if (version.isBlank() || !version.first().isDigit()) return false
+        return !NON_PHONE_SUFFIX.containsMatchIn(version)
+    }
+
+    internal fun pickLatestPhoneRelease(list: JsonArray, abis: List<String>): Release? =
+        list.mapNotNull { it as? JsonObject }
+            .mapNotNull { parsePhoneRelease(it, abis) }
+            .maxWithOrNull { a, b ->
+                when {
+                    isNewer(a.version, b.version) -> 1
+                    isNewer(b.version, a.version) -> -1
+                    else -> 0
+                }
+            }
+
+    internal fun parsePhoneRelease(obj: JsonObject, abis: List<String>): Release? {
+        if (obj.bool("draft") == true || obj.bool("prerelease") == true) return null
+        val parsed = parse(obj, abis) ?: return null
+        if (!isPhoneTag(parsed.version) || parsed.apk == null) return null
+        return parsed
     }
 
     /** A GitHub release object, with the APK picked for [abis] (most preferred first). */
@@ -304,17 +356,32 @@ object UpdateCheck {
                 bytes = (o["size"] as? JsonPrimitive)?.longOrNull ?: 0,
             )
         }
-        val apks = assets.filter { it.name.endsWith(".apk") }
+        val apks = assets.filter {
+            it.name.endsWith(".apk", ignoreCase = true) &&
+                !it.name.contains("-android-tv", ignoreCase = true) &&
+                !it.name.contains("-tv.", ignoreCase = true) &&
+                !it.name.contains("-tv-", ignoreCase = true) &&
+                !it.name.contains("-wear", ignoreCase = true)
+        }
         val apk = abis.firstNotNullOfOrNull { abi -> apks.firstOrNull { it.name.endsWith("-$abi.apk") } }
             ?: apks.firstOrNull { it.name.endsWith("-universal.apk") }
+        val rawBody = obj.str("body").orEmpty()
+        val notes = rawBody.ifBlank {
+            (obj["highlights"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                ?.joinToString("\n") { "• $it" }
+                .orEmpty()
+        }
         return Release(
             version = tag,
             page = obj.str("html_url") ?: RELEASES_PAGE,
-            notes = obj.str("body").orEmpty(),
+            notes = notes,
             apk = apk,
             sums = assets.firstOrNull { it.name.startsWith("SHA256SUMS") },
         )
     }
+
+    private fun JsonObject.bool(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
 
     /** Compares dotted versions number by number: 1.10 is newer than 1.9. */
     fun isNewer(candidate: String, current: String): Boolean {

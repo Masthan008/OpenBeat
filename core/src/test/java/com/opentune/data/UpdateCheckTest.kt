@@ -1,6 +1,7 @@
 package com.opentune.data
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,5 +70,33 @@ class UpdateCheckTest {
         assertEquals("OpenTune-v0.3.3-universal.apk", UpdateCheck.fromPage("https://github.com/justshivv/Opentune/releases/tag/v0.3.3", listOf("riscv64"))!!.apk?.name)
         // No release yet: the page stays on the release list.
         assertNull(UpdateCheck.fromPage("https://github.com/justshivv/Opentune/releases", listOf("arm64-v8a")))
+    }
+
+    @Test fun skipsTvWearIosReleasesAndPicksLatestPhoneRelease() {
+        val list = Json.parseToJsonElement(
+            """
+            [
+              {"tag_name":"v2.0.2.7-android-tv","draft":false,"prerelease":false,"html_url":"https://x/tv",
+               "assets":[{"name":"OpenBlast-v2.0.2.7-android-tv.apk","browser_download_url":"https://x/tv.apk","size":19000000}]},
+              {"tag_name":"v2.0.2.7-ios","draft":false,"prerelease":true,"html_url":"https://x/ios",
+               "assets":[{"name":"OpenBlast-v2.0.2.7-ios.ipa","browser_download_url":"https://x/ios.ipa","size":15000000}]},
+              {"tag_name":"v2.0.2.7","draft":false,"prerelease":false,"html_url":"https://x/phone",
+               "highlights":["Fixed update check"],
+               "assets":[
+                 {"name":"OpenBlast-v2.0.2.7-android-tv.apk","browser_download_url":"https://x/tv2.apk","size":19000000},
+                 {"name":"OpenBlast-v2.0.2.7-wear-release.apk","browser_download_url":"https://x/wear.apk","size":12000000},
+                 {"name":"OpenBlast-v2.0.2.7-arm64-v8a.apk","browser_download_url":"https://x/arm64.apk","size":22000000},
+                 {"name":"OpenBlast-v2.0.2.7-universal.apk","browser_download_url":"https://x/univ.apk","size":28000000}
+               ]}
+            ]
+            """,
+        ).jsonArray
+        val latest = UpdateCheck.pickLatestPhoneRelease(list, listOf("arm64-v8a", "armeabi-v7a"))!!
+        assertEquals("2.0.2.7", latest.version)
+        assertEquals("OpenBlast-v2.0.2.7-arm64-v8a.apk", latest.apk?.name)
+        assertTrue(latest.notes.contains("Fixed update check"))
+        assertFalse(UpdateCheck.isPhoneTag("2.0.2.7-android-tv"))
+        assertFalse(UpdateCheck.isPhoneTag("2.0.2.7-ios"))
+        assertTrue(UpdateCheck.isPhoneTag("2.0.2.7"))
     }
 }

@@ -2447,8 +2447,6 @@ private fun settingsSections(
                 },
                 Entry("Check for updates", "new version release download github") {
                     NavRow("Check for updates", {
-                        // A release already found opens at once; Update still looks for a newer one first.
-                        pendingUpdate?.let { update = it; return@NavRow }
                         checkingUpdates = true
                         scope.launch {
                             try {
@@ -2456,7 +2454,11 @@ private fun settingsSections(
                                     is UpdateCheck.Result.Newer -> update = r.release
                                     UpdateCheck.Result.UpToDate -> message = com.opentune.i18n.Tr.f("You have the latest version ({0}).", BuildConfig.VERSION_NAME)
                                     UpdateCheck.Result.NoReleases -> message = "No releases are published yet. Builds are on the GitHub branch for now."
-                                    is UpdateCheck.Result.Failed -> message = com.opentune.i18n.Tr.f("Couldn't check: {0}", r.reason)
+                                    is UpdateCheck.Result.Failed -> {
+                                        val cached = pendingUpdate
+                                        if (cached != null) update = cached
+                                        else message = com.opentune.i18n.Tr.f("Couldn't check: {0}", r.reason)
+                                    }
                                 }
                             } finally {
                                 checkingUpdates = false

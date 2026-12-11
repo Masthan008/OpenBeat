@@ -33,7 +33,7 @@ import okhttp3.Request
 object UpdateLock {
     /** How many releases the installed version may trail the newest one by. */
     const val MAX_BEHIND = 2
-    private const val SITE_LIST = "https://openblast.vercel.app/releases.json"
+    private const val SITE_LIST = "https://openbeat-site.vercel.app/releases.json"
     private const val API_LIST = "https://api.github.com/repos/Masthan008/OpenBeat/releases?per_page=20"
     private const val EVERY_MS = 60L * 60 * 1000
     private const val PREFS = "update-lock"
@@ -74,9 +74,7 @@ object UpdateLock {
             ?: return@withContext
         val releases = list.mapNotNull { it as? JsonObject }
             .filter { r -> r.bool("draft") != true && r.bool("prerelease") != true }
-            .mapNotNull { r -> UpdateCheck.parse(r, Build.SUPPORTED_ABIS.toList())?.let { it to r } }
-            // Only Android releases count: a tag with no APK (the iPhone build's) isn't one.
-            .filter { (release, _) -> release.apk != null && release.version.firstOrNull()?.isDigit() == true }
+            .mapNotNull { r -> UpdateCheck.parsePhoneRelease(r, Build.SUPPORTED_ABIS.toList())?.let { it to r } }
         if (releases.isEmpty()) return@withContext
         val versions = releases.map { it.first.version }
         val newest = releases.maxWithOrNull { a, b -> if (UpdateCheck.isNewer(a.first.version, b.first.version)) 1 else -1 }!!

@@ -1,5 +1,8 @@
 package com.opentune.data
 
+import android.app.ActivityManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,6 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import com.opentune.core.BuildConfig
@@ -178,9 +183,12 @@ object Updater {
         override fun onReceive(context: Context, intent: Intent) {
             when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                    val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        ?.let(context::startActivity)
+                    if (confirm != null) {
+                        val launched = isAppForeground(context) && runCatching { context.startActivity(confirm) }.isSuccess
+                        if (!launched) notifyConfirm(context, confirm)
+                    }
                 }
                 PackageInstaller.STATUS_SUCCESS -> Unit // the app restarts as the new version
                 else -> {
@@ -196,6 +204,38 @@ object Updater {
                     Pills.error(text, context)
                 }
             }
+        }
+
+        private fun isAppForeground(context: Context): Boolean {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return true
+            val procs = am.runningAppProcesses ?: return true
+            return procs.any {
+                it.processName == context.packageName &&
+                    it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            }
+        }
+
+        private fun notifyConfirm(context: Context, confirm: Intent) {
+            if (!com.opentune.data.releases.NewReleases.canNotify(context)) {
+                runCatching { context.startActivity(confirm) }
+                return
+            }
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val channelId = "updates"
+            if (nm.getNotificationChannel(channelId) == null) {
+                nm.createNotificationChannel(NotificationChannel(channelId, com.opentune.i18n.Tr.t("App updates"), NotificationManager.IMPORTANCE_HIGH))
+            }
+            val open = PendingIntent.getActivity(
+                context, 9021, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(com.opentune.core.R.drawable.ic_stat_opentune)
+                .setContentTitle(com.opentune.i18n.Tr.t("OpenBlast update ready to install"))
+                .setContentText(com.opentune.i18n.Tr.t("Tap to confirm installation"))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            runCatching { NotificationManagerCompat.from(context).notify(9021, notification) }
         }
     }
 }
