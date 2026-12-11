@@ -2,30 +2,6 @@
   {
     "assets": [
       {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7-android-tv/OpenBlast-v2.0.2.7-android-tv.apk",
-        "name": "OpenBlast-v2.0.2.7-android-tv.apk",
-        "size": 19045541
-      },
-      {
-        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7-android-tv/SHA256SUMS.txt",
-        "name": "SHA256SUMS.txt",
-        "size": 100
-      }
-    ],
-    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v2.0.2.7-android-tv",
-    "name": "OpenBlast v2.0.2.7 (Android TV Edition)",
-    "prerelease": false,
-    "published_at": "2026-12-10T17:53:53Z",
-    "tag_name": "v2.0.2.7-android-tv",
-    "highlights": [
-      "OpenBlast Opening Animation & Share Cards: Updated the opening animation, track recognition icon, and share card mark to display OpenBlast's brand emblem cleanly.",
-      "OpenBlast Onboarding, Invites & About Cleanup: Removed upstream NepTune Discord invites, third-party developer credits, and upstream support links; all GitHub, Source Code, Star on GitHub, Support, Website, and Privacy Policy links now point strictly to Masthan008/OpenBeat and OpenBlast's official website.",
-      "Official Website Release Sync: Fixed combined release filtering and Pages workflow deployment so the latest Android, Android TV, Wear OS, iOS, and Desktop builds stay synced automatically."
-    ]
-  },
-  {
-    "assets": [
-      {
         "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7/OpenBlast-v2.0.2.7-android-tv.apk",
         "name": "OpenBlast-v2.0.2.7-android-tv.apk",
         "size": 19045541
@@ -141,6 +117,30 @@
     "prerelease": false,
     "published_at": "2026-12-10T17:53:49Z",
     "tag_name": "v2.0.2.7",
+    "highlights": [
+      "OpenBlast Opening Animation & Share Cards: Updated the opening animation, track recognition icon, and share card mark to display OpenBlast's brand emblem cleanly.",
+      "OpenBlast Onboarding, Invites & About Cleanup: Removed upstream NepTune Discord invites, third-party developer credits, and upstream support links; all GitHub, Source Code, Star on GitHub, Support, Website, and Privacy Policy links now point strictly to Masthan008/OpenBeat and OpenBlast's official website.",
+      "Official Website Release Sync: Fixed combined release filtering and Pages workflow deployment so the latest Android, Android TV, Wear OS, iOS, and Desktop builds stay synced automatically."
+    ]
+  },
+  {
+    "assets": [
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7-android-tv/OpenBlast-v2.0.2.7-android-tv.apk",
+        "name": "OpenBlast-v2.0.2.7-android-tv.apk",
+        "size": 19045541
+      },
+      {
+        "browser_download_url": "https://github.com/Masthan008/OpenBeat/releases/download/v2.0.2.7-android-tv/SHA256SUMS.txt",
+        "name": "SHA256SUMS.txt",
+        "size": 100
+      }
+    ],
+    "html_url": "https://github.com/Masthan008/OpenBeat/releases/tag/v2.0.2.7-android-tv",
+    "name": "OpenBlast v2.0.2.7 (Android TV Edition)",
+    "prerelease": false,
+    "published_at": "2026-12-10T17:53:53Z",
+    "tag_name": "v2.0.2.7-android-tv",
     "highlights": [
       "OpenBlast Opening Animation & Share Cards: Updated the opening animation, track recognition icon, and share card mark to display OpenBlast's brand emblem cleanly.",
       "OpenBlast Onboarding, Invites & About Cleanup: Removed upstream NepTune Discord invites, third-party developer credits, and upstream support links; all GitHub, Source Code, Star on GitHub, Support, Website, and Privacy Policy links now point strictly to Masthan008/OpenBeat and OpenBlast's official website.",
