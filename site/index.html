@@ -1178,22 +1178,12 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         <div class="ot-content">
           <div class="ot-badge-row">
             <span class="ot-badge"><span class="ot-dot"></span>New Project</span>
-            <span class="ot-tag">January 1, 2027</span>
           </div>
           <h2 class="ot-title">OpenTube is Launching</h2>
           <p class="ot-sub">A free, open-source YouTube client for Android by Masthan Valli. No ads, no tracking, on-device recommendations.</p>
         </div>
-        <div class="ot-right">
-          <div class="ot-timer" id="ot-timer" role="timer" aria-live="polite">
-            <div class="ot-digit-col"><span class="ot-num" id="ot-days">00</span><span class="ot-lbl">Days</span></div>
-            <span class="ot-sep">:</span>
-            <div class="ot-digit-col"><span class="ot-num" id="ot-hours">00</span><span class="ot-lbl">Hours</span></div>
-            <span class="ot-sep">:</span>
-            <div class="ot-digit-col"><span class="ot-num" id="ot-mins">00</span><span class="ot-lbl">Mins</span></div>
-            <span class="ot-sep">:</span>
-            <div class="ot-digit-col"><span class="ot-num" id="ot-secs">00</span><span class="ot-lbl">Secs</span></div>
-          </div>
-          <a href="https://github.com/Masthan008/OpenTube" target="_blank" rel="noopener" class="btn btn-ink btn-small ot-cta">
+        <div class="ot-right" hidden aria-hidden="true" style="display: none;">
+          <a href="https://github.com/Masthan008/OpenTube" target="_blank" rel="noopener" class="btn btn-ink btn-small ot-cta" hidden aria-hidden="true" style="display: none;">
             <svg class="line-ico" style="width:16px;height:16px;fill:currentColor;"><use href="#i-github"/></svg>Star on GitHub
           </a>
         </div>
@@ -2982,28 +2972,6 @@ updateHeaderHeight();
     updateActiveFromScroll();
     setTarget(hover || active, true);
   }
-})();
-
-// Live Countdown Timer for OpenTube Launch (Jan 1, 2027)
-(function initOpenTubeTimer() {
-  const target = new Date("2027-01-01T00:00:00+05:30").getTime();
-  function tick() {
-    const diff = Math.max(0, target - Date.now());
-    const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
-    const m = Math.floor((diff / (1000 * 60)) % 60);
-    const s = Math.floor((diff / 1000) % 60);
-    const ed = document.getElementById("ot-days");
-    const eh = document.getElementById("ot-hours");
-    const em = document.getElementById("ot-mins");
-    const es = document.getElementById("ot-secs");
-    if (ed) ed.textContent = String(d).padStart(2, "0");
-    if (eh) eh.textContent = String(h).padStart(2, "0");
-    if (em) em.textContent = String(m).padStart(2, "0");
-    if (es) es.textContent = String(s).padStart(2, "0");
-  }
-  tick();
-  setInterval(tick, 1000);
 })();
 
 // Looks horizontal rail controls: card-pitch stepping buttons and mouse drag-to-scroll
