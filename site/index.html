@@ -984,7 +984,7 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   .crate-stage { position: static; height: auto; padding-block: calc(var(--nav-h) + 60px) 80px; }
 }
 
-/* ---------- OpenTube Launch Banner ---------- */
+/* ---------- OpenTube Launch Banner (Doomsday Edition) ---------- */
 .ot-banner-wrap { width: 100%; min-width: 0; }
 .ot-card {
   position: relative;
@@ -994,54 +994,84 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   justify-content: space-between;
   gap: clamp(16px, 3vw, 36px);
   flex-wrap: wrap;
-  background: rgba(14, 18, 28, 0.78);
+  background: linear-gradient(135deg, rgba(6, 16, 11, 0.92), rgba(11, 22, 16, 0.88));
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
   backdrop-filter: blur(24px) saturate(1.8);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.34);
   border-radius: 20px;
   padding: clamp(16px, 2.5vw, 24px) clamp(18px, 3vw, 32px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-  transition: border-color .3s, transform .25s;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 28px rgba(16, 185, 129, 0.14), inset 0 1px 0 rgba(167, 243, 208, 0.16);
+  transition: border-color .3s, transform .25s, box-shadow .3s;
+}
+.ot-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(16, 185, 129, 0.10) 45%, rgba(167, 243, 208, 0.14) 50%, rgba(16, 185, 129, 0.08) 55%, transparent 80%);
+  transform: translateX(-120%);
+  animation: ot-doom-sweep 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+@keyframes ot-doom-sweep {
+  0%, 15% { transform: translateX(-120%); }
+  65%, 100% { transform: translateX(120%); }
 }
 .ot-card:hover {
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: rgba(52, 211, 153, 0.62);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), 0 0 36px rgba(16, 185, 129, 0.24), inset 0 1px 0 rgba(167, 243, 208, 0.24);
 }
 .ot-glow-accent {
   position: absolute;
-  top: -60%;
-  left: -10%;
-  width: 380px;
-  height: 240px;
-  background: radial-gradient(circle, color-mix(in oklab, var(--tint, #ff8a65) 40%, transparent), transparent 70%);
+  top: -55%;
+  left: -8%;
+  width: 420px;
+  height: 260px;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.42), rgba(5, 150, 105, 0.16) 45%, transparent 72%);
   pointer-events: none;
-  filter: blur(48px);
+  filter: blur(46px);
+  animation: ot-aura 4s ease-in-out infinite alternate;
 }
-.ot-content { position: relative; z-index: 1; min-width: 0; max-width: 600px; flex: 1 1 320px; }
-.ot-badge-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+@keyframes ot-aura {
+  from { opacity: 0.72; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1.06); }
+}
+.ot-content { position: relative; z-index: 1; min-width: 0; max-width: 560px; flex: 1 1 300px; }
+.ot-badge-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .ot-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.36);
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #fff;
+  color: #a7f3d0;
 }
 .ot-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ff5252;
-  box-shadow: 0 0 10px #ff5252;
+  background: #34d399;
+  box-shadow: 0 0 10px #10b981, 0 0 18px #34d399;
   animation: ot-pulse 1.8s infinite;
 }
 @keyframes ot-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
-.ot-tag { font-size: 12px; color: rgba(255, 255, 255, 0.65); font-weight: 500; }
+.ot-tag { font-size: 12px; color: rgba(209, 250, 229, 0.78); font-weight: 600; }
+.ot-tag-doom {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(5, 150, 105, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.26);
+}
 .ot-title {
   margin: 0 0 6px;
   font-size: clamp(20px, 2.5vw, 26px);
@@ -1054,24 +1084,38 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   margin: 0;
   font-size: clamp(13px, 1.4vw, 14.5px);
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(226, 242, 234, 0.86);
 }
 .ot-right {
   position: relative;
   z-index: 1;
   display: flex;
-  align-items: center;
-  gap: clamp(12px, 2vw, 18px);
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.ot-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.ot-clock-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #6ee7b7;
 }
 .ot-timer {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(3, 9, 6, 0.68);
+  border: 1px solid rgba(52, 211, 153, 0.28);
   border-radius: 14px;
   padding: 8px 14px;
+  box-shadow: inset 0 0 18px rgba(16, 185, 129, 0.10);
 }
 .ot-digit-col { display: flex; flex-direction: column; align-items: center; min-width: 38px; }
 .ot-num {
@@ -1079,7 +1123,8 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   font-variant-numeric: tabular-nums;
   font-size: clamp(16px, 2vw, 20px);
   font-weight: 800;
-  color: #fff;
+  color: #ecfdf5;
+  text-shadow: 0 0 12px rgba(52, 211, 153, 0.35);
   line-height: 1;
 }
 .ot-lbl {
@@ -1087,32 +1132,61 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(167, 243, 208, 0.65);
   margin-top: 3px;
 }
 .ot-sep {
   font-size: 16px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(52, 211, 153, 0.55);
   margin-bottom: 8px;
+}
+.ot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ot-cta-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(16, 185, 129, 0.20);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #ecfdf5 !important;
+  font-weight: 700;
+  font-size: 13.5px;
+  border-radius: 12px;
+  padding: 10px 16px;
+  text-decoration: none;
+  transition: transform .2s, background-color .2s, border-color .2s, box-shadow .2s;
+}
+.ot-cta-site:hover {
+  transform: translateY(-1px);
+  background: rgba(16, 185, 129, 0.34);
+  border-color: rgba(110, 231, 183, 0.75);
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.22);
 }
 .ot-cta {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #fff;
-  color: #0b0d14 !important;
+  background: #ecfdf5;
+  color: #052e16 !important;
   font-weight: 700;
   font-size: 13.5px;
   border-radius: 12px;
   padding: 10px 18px;
   text-decoration: none;
-  box-shadow: 0 4px 14px rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.24);
   transition: transform .2s, box-shadow .2s;
 }
 .ot-cta:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 22px rgba(52, 211, 153, 0.38);
+}
+@media (max-width: 720px) {
+  .ot-right, .ot-clock-wrap { align-items: flex-start; }
 }
 </style>
 </head>
@@ -1178,14 +1252,33 @@ footer .about p { color: var(--muted); font-size: 14px; max-width: 46ch; margin-
         <div class="ot-content">
           <div class="ot-badge-row">
             <span class="ot-badge"><span class="ot-dot"></span>New Project</span>
+            <span class="ot-tag">December 18, 2026</span>
+            <span class="ot-tag-doom">Doomsday Edition</span>
           </div>
           <h2 class="ot-title">OpenTube is Launching</h2>
-          <p class="ot-sub">A free, open-source YouTube client for Android by Masthan Valli. No ads, no tracking, on-device recommendations.</p>
+          <p class="ot-sub">The ultimate open-source YouTube and music experience for Android by Masthan Valli. Releasing December 18 on Doomsday movie release day — updated in Doomsday emerald palette and motion.</p>
         </div>
-        <div class="ot-right" hidden aria-hidden="true" style="display: none;">
-          <a href="https://github.com/Masthan008/OpenTube" target="_blank" rel="noopener" class="btn btn-ink btn-small ot-cta" hidden aria-hidden="true" style="display: none;">
-            <svg class="line-ico" style="width:16px;height:16px;fill:currentColor;"><use href="#i-github"/></svg>Star on GitHub
-          </a>
+        <div class="ot-right">
+          <div class="ot-clock-wrap">
+            <span class="ot-clock-label" id="ot-clock-label">Doomsday Launch Clock</span>
+            <div class="ot-timer" id="ot-timer" role="timer" aria-live="polite">
+              <div class="ot-digit-col"><span class="ot-num" id="ot-days">00</span><span class="ot-lbl">Days</span></div>
+              <span class="ot-sep">:</span>
+              <div class="ot-digit-col"><span class="ot-num" id="ot-hours">00</span><span class="ot-lbl">Hours</span></div>
+              <span class="ot-sep">:</span>
+              <div class="ot-digit-col"><span class="ot-num" id="ot-mins">00</span><span class="ot-lbl">Mins</span></div>
+              <span class="ot-sep">:</span>
+              <div class="ot-digit-col"><span class="ot-num" id="ot-secs">00</span><span class="ot-lbl">Secs</span></div>
+            </div>
+          </div>
+          <div class="ot-actions">
+            <a href="https://open-tube-website.vercel.app/" target="_blank" rel="noopener" class="btn btn-small ot-cta-site">
+              <svg class="line-ico" style="width:15px;height:15px;"><use href="#i-globe"/></svg>Official Website
+            </a>
+            <a href="https://github.com/Masthan008/OpenTube" target="_blank" rel="noopener" class="btn btn-ink btn-small ot-cta">
+              <svg class="line-ico" style="width:16px;height:16px;fill:currentColor;"><use href="#i-github"/></svg>Star on GitHub
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -2972,6 +3065,30 @@ updateHeaderHeight();
     updateActiveFromScroll();
     setTarget(hover || active, true);
   }
+})();
+
+// Doomsday Launch Clock for OpenTube Release (Dec 18, 2026)
+(function initOpenTubeTimer() {
+  const target = new Date("2026-12-18T00:00:00+05:30").getTime();
+  function tick() {
+    const diff = Math.max(0, target - Date.now());
+    const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
+    const m = Math.floor((diff / (1000 * 60)) % 60);
+    const s = Math.floor((diff / 1000) % 60);
+    const ed = document.getElementById("ot-days");
+    const eh = document.getElementById("ot-hours");
+    const em = document.getElementById("ot-mins");
+    const es = document.getElementById("ot-secs");
+    const lbl = document.getElementById("ot-clock-label");
+    if (ed) ed.textContent = String(d).padStart(2, "0");
+    if (eh) eh.textContent = String(h).padStart(2, "0");
+    if (em) em.textContent = String(m).padStart(2, "0");
+    if (es) es.textContent = String(s).padStart(2, "0");
+    if (lbl && diff === 0) lbl.textContent = "Doomsday Launch - Live Now";
+  }
+  tick();
+  setInterval(tick, 1000);
 })();
 
 // Looks horizontal rail controls: card-pitch stepping buttons and mouse drag-to-scroll
